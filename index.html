@@ -182,14 +182,14 @@ function decodeTree(o){if(o==null||typeof o!=='object')return o;const r={};for(c
 function toRemote(s){
  const R={camps:{},alliances:{},phases:{},formations:s.formations||{},intel:s.intel||{}};
  s.camps.forEach(c=>R.camps[c.id]={name:c.name,color:c.color,rel:c.rel});
- s.alliances.forEach((a,i)=>R.alliances[a.id]={o:i,camp:a.camp,server:a.server,tag:a.tag,leader:a.leader,logo:a.logo});
+ s.alliances.forEach((a,i)=>R.alliances[a.id]={o:i,camp:a.camp,server:a.server,tag:a.tag,leader:a.leader,logo:a.logo,home:a.home?true:null});
  s.phases.forEach((p,i)=>{const pins={},arrows={};p.pins.forEach(q=>{const{id,...r}=q;pins[id]=r});p.arrows.forEach(q=>{const{id,...r}=q;arrows[id]=r});
   R.phases[p.id]={o:i,name:p.name,cells:p.cells,sinfo:p.sinfo,pins,arrows,pos:p.pos}});
  return JSON.parse(JSON.stringify(R));
 }
 function fromRemote(R){R=R||{};const D=defaultState();const ent=o=>o&&typeof o==='object'?Object.entries(o).filter(([k,v])=>v!=null):[];
  const camps=D.camps.map(d=>{const c=(R.camps||{})[d.id]||{};return{id:d.id,name:c.name||d.name,color:c.color||d.color,rel:REL[c.rel]?c.rel:d.rel}});
- const alliances=ent(R.alliances).map(([id,a])=>({id,o:+a.o||0,camp:+a.camp||1,server:a.server||'',tag:a.tag||'',leader:a.leader||'',logo:a.logo||''})).sort((a,b)=>a.o-b.o).map(({o,...a})=>a);
+ const alliances=ent(R.alliances).map(([id,a])=>({id,o:+a.o||0,camp:+a.camp||1,server:a.server||'',tag:a.tag||'',leader:a.leader||'',logo:a.logo||'',home:!!a.home})).sort((a,b)=>a.o-b.o).map(({o,...a})=>a);
  let phases=ent(R.phases).map(([id,p])=>({id,o:+p.o||0,name:p.name||'Week',cells:Object.fromEntries(ent(p.cells).map(([k,v])=>[k,(typeof v==='number'||/^\d+$/.test(v))?+v:String(v)])),
   sinfo:Object.fromEntries(ent(p.sinfo).map(([k,v])=>[k,{...v,owner:v.owner?+v.owner:''}])),
   pins:ent(p.pins).map(([id,q])=>({id,type:PINT[q.type]?q.type:'note',x:+q.x||0,y:+q.y||0,title:q.title||'',text:q.text||'',camp:q.camp?+q.camp:'',time:q.time||''})).sort((a,b)=>a.id<b.id?-1:1),
@@ -372,13 +372,13 @@ function shieldSVG(a,mini){
  ${a.logo?`<image href="${esc(a.logo)}" x="-12" y="-13" width="24" height="24" preserveAspectRatio="xMidYMid slice"/>`:`<text y="4" font-size="${fs}" font-weight="900" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="2.6" paint-order="stroke">${esc(t)}</text>`}
  <text y="15" font-size="6.5" font-weight="700" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="1.6" paint-order="stroke">${esc(a.server)}</text>
  ${a.id&&ally(a.id)?`<circle cx="15" cy="-16" r="7.5" fill="#fff"/><circle cx="15" cy="-16" r="6.2" fill="${allyFill(a)}" stroke="#000" stroke-width=".8"/>`:''}
- ${mini?'':`<g transform="translate(0,30)"><rect x="-17" y="-6" width="34" height="11" rx="3" fill="${rl.c}" stroke="#000" stroke-width=".8"/><text y="2.6" font-size="7" font-weight="900" fill="${rl.fg}" text-anchor="middle">${rl.t}</text></g>`}`;
+ ${mini?'':a.home?`<g transform="translate(0,30)"><rect x="-21" y="-6" width="42" height="11" rx="3" fill="#ffd25a" stroke="#000" stroke-width=".8"/><text y="2.6" font-size="7" font-weight="900" fill="#1a1200" text-anchor="middle">★ HOME</text></g>`:`<g transform="translate(0,30)"><rect x="-17" y="-6" width="34" height="11" rx="3" fill="${rl.c}" stroke="#000" stroke-width=".8"/><text y="2.6" font-size="7" font-weight="900" fill="${rl.fg}" text-anchor="middle">${rl.t}</text></g>`}`;
 }
 function renderShields(){
  const ly=S.ui.layers,k=S.ui.iconScale;let s='';
  if(ly.shields)for(const a of S.alliances){const p=P().pos[a.id];if(!p)continue;
   s+=`<g data-kind="ally" data-id="${a.id}" transform="translate(${p.x*U},${p.y*U}) scale(${k})" style="cursor:grab" filter="url(#sh)">
-  ${p.conf?'':'<circle r="25" fill="none" stroke="#fff" stroke-width="1.3" stroke-dasharray="3 3" opacity=".85"/>'}${shieldSVG(a)}</g>`}
+  ${a.home?'<circle r="27" fill="#ffd25a" fill-opacity=".25" stroke="#ffd25a" stroke-width="3"/>':''}${p.conf?'':'<circle r="25" fill="none" stroke="#fff" stroke-width="1.3" stroke-dasharray="3 3" opacity=".85"/>'}${shieldSVG(a)}</g>`}
  L('Lshields').innerHTML=s;
 }
 function pinCard(p,t){
@@ -624,6 +624,7 @@ function selPanel(){
    ${f('Logo image (optional, replaces the letters)',`<input type="file" accept="image/*" data-logo="${a.id}">`)}
    ${a.logo?`<button data-act="clearLogo" data-id="${a.id}">Remove logo, show letters</button>`:''}
    <label class="row"><input type="checkbox" data-a="${a.id}" data-f="conf" ${p.conf?'checked':''}> Position confirmed (otherwise provisional)</label>
+   <label class="row"><input type="checkbox" data-a="${a.id}" data-f="home" ${a.home?'checked':''}> ★ This is our alliance (gold ring + HOME tag)</label>
    <div class="btns"><button data-act="openForm" data-id="${a.id}">👥 Edit formation</button><button class="danger" data-act="delAlly" data-id="${a.id}">Delete</button></div></div>`}
  if(sel.kind==='pin'){const p=ph.pins.find(q=>q.id===sel.id);if(!p)return'';
   return`<div class="card"><h3><span class="chip" style="background:${PINT[p.type].c};color:#fff">${PINT[p.type].g}</span> ${PINT[p.type].n} pin</h3>
@@ -644,7 +645,7 @@ function selPanel(){
 const pb=$('#pbody');
 function onField(e,final){const t=e.target,ph=P();let mapOnly=true;
  if(t.dataset.c){const c=camp(t.dataset.c);c[t.dataset.f]=t.value;if(final){renderPalette()}}
- else if(t.dataset.a){const a=ally(t.dataset.a);const fd=t.dataset.f;if(fd==='conf'){ph.pos[a.id].conf=t.checked}else if(fd==='camp'){a.camp=+t.value}else a[fd]=t.value;}
+ else if(t.dataset.a){const a=ally(t.dataset.a);const fd=t.dataset.f;if(fd==='conf'){ph.pos[a.id].conf=t.checked}else if(fd==='home'){a.home=t.checked}else if(fd==='camp'){a.camp=+t.value}else a[fd]=t.value;}
  else if(t.dataset.s){const o=ph.sinfo[sel.id]||(ph.sinfo[sel.id]={});o[t.dataset.s]=t.dataset.s==='owner'?(t.value?+t.value:''):t.value}
  else if(t.dataset.cell){if(t.value)ph.cells[t.dataset.cell]=/^\d+$/.test(t.value)?+t.value:t.value;else delete ph.cells[t.dataset.cell]}
  else if(t.dataset.p){const p=ph.pins.find(q=>q.id===sel.id);p[t.dataset.p]=t.dataset.p==='camp'?(t.value?+t.value:''):t.value;if(t.dataset.p==='type'&&final)mapOnly=false}
