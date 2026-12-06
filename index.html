@@ -22,13 +22,14 @@ header{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1
 header h1{font-size:16px;margin:0;letter-spacing:.5px;color:var(--acc);font-weight:800}
 header h1 span{color:var(--gold)}
 .sp{flex:1}
-#toolbar,#palette{display:flex;gap:6px;padding:6px 12px;overflow-x:auto;border-bottom:1px solid var(--line);align-items:center}
-#toolbar::-webkit-scrollbar,#palette::-webkit-scrollbar{display:none}
+#toolbar,#palette,#palette2{display:flex;gap:6px;padding:6px 12px;overflow-x:auto;border-bottom:1px solid var(--line);align-items:center}
+#toolbar::-webkit-scrollbar,#palette::-webkit-scrollbar,#palette2::-webkit-scrollbar{display:none}
+.sw.sm{padding:3px 7px;font-size:12px;gap:5px;border-width:1.5px}.sw svg{display:block}
 .lbl{color:var(--mut);font-size:11px;letter-spacing:1px;text-transform:uppercase;white-space:nowrap}
 .sw{display:flex;align-items:center;gap:6px;border:2px solid var(--line);border-radius:9px;padding:4px 9px;cursor:grab;touch-action:none;user-select:none;white-space:nowrap;background:#0f1a2d}
 .sw i{width:16px;height:16px;border-radius:4px;display:inline-block;border:1px solid #0006}
 .sw.on{border-color:#fff}
-main{display:flex;height:calc(100% - 132px);min-height:0}
+main{display:flex;height:calc(100% - 176px);min-height:0}
 #mapwrap{position:relative;flex:1;min-width:0;background:#09111e;overflow:hidden}
 #map{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
 #phasebar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:#0d1729e6;border:1px solid var(--line);border-radius:12px;padding:6px 8px}
@@ -81,6 +82,7 @@ ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
 </header>
 <div id="toolbar"></div>
 <div id="palette"></div>
+<div id="palette2"></div>
 <main>
   <div id="mapwrap">
     <svg id="map" viewBox="-34 -34 868 868" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -188,7 +190,7 @@ function toRemote(s){
 function fromRemote(R){R=R||{};const D=defaultState();const ent=o=>o&&typeof o==='object'?Object.entries(o).filter(([k,v])=>v!=null):[];
  const camps=D.camps.map(d=>{const c=(R.camps||{})[d.id]||{};return{id:d.id,name:c.name||d.name,color:c.color||d.color,rel:REL[c.rel]?c.rel:d.rel}});
  const alliances=ent(R.alliances).map(([id,a])=>({id,o:+a.o||0,camp:+a.camp||1,server:a.server||'',tag:a.tag||'',leader:a.leader||'',logo:a.logo||''})).sort((a,b)=>a.o-b.o).map(({o,...a})=>a);
- let phases=ent(R.phases).map(([id,p])=>({id,o:+p.o||0,name:p.name||'Week',cells:Object.fromEntries(ent(p.cells).map(([k,v])=>[k,+v])),
+ let phases=ent(R.phases).map(([id,p])=>({id,o:+p.o||0,name:p.name||'Week',cells:Object.fromEntries(ent(p.cells).map(([k,v])=>[k,(typeof v==='number'||/^\d+$/.test(v))?+v:String(v)])),
   sinfo:Object.fromEntries(ent(p.sinfo).map(([k,v])=>[k,{...v,owner:v.owner?+v.owner:''}])),
   pins:ent(p.pins).map(([id,q])=>({id,type:PINT[q.type]?q.type:'note',x:+q.x||0,y:+q.y||0,title:q.title||'',text:q.text||'',camp:q.camp?+q.camp:'',time:q.time||''})).sort((a,b)=>a.id<b.id?-1:1),
   arrows:ent(p.arrows).map(([id,q])=>({id,x1:+q.x1||0,y1:+q.y1||0,x2:+q.x2||0,y2:+q.y2||0,color:q.color||'#ff4d4d',label:q.label||'',dash:!!q.dash})).sort((a,b)=>a.id<b.id?-1:1),
@@ -262,12 +264,12 @@ function $(q){return document.querySelector(q)}
 function uid(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 
 /* ================= UI STATE ================= */
-let tool='select', paintCamp=4, sel=null, tab='camps', routeStart=null, dropFill=false;
+let tool='select', paintVal=4, sel=null, tab='camps', routeStart=null, dropFill=false;
 let view={x:0,y:0,k:1};
 const TOOLS=[['select','👆 Select / Move'],['pan','✋ Pan'],['paint','🖌 Paint cells'],['fill','🪣 Fill zone'],['erase','⌫ Erase'],
  ['attack','⚔ Attack pin'],['defense','🛡 Defence pin'],['objective','🎯 Objective'],['rally','⚑ Rally point'],['note','📝 Note'],['route','➜ Route arrow']];
 const HINTS={select:'Drag shields & pins to move them · tap anything to edit it · drag empty map to pan',pan:'Drag to pan · pinch / wheel to zoom',
- paint:'Tap or drag across cells to paint them in the chosen camp colour',fill:'Tap a zone to fill all of it with the chosen camp colour',erase:'Tap or drag to clear painted cells',
+ paint:'Tap or drag across cells to paint them with the chosen camp or alliance brush',fill:'Tap a zone to fill all of it with the chosen camp colour',erase:'Tap or drag to clear painted cells',
  attack:'Tap the map to drop an Attack pin, then type who is attacking',defense:'Tap the map to drop a Defence pin, then type who is defending',objective:'Tap to drop an objective marker',
  rally:'Tap to drop a rally / assembly point',note:'Tap to drop a note',route:'Tap the start, then tap the end of the route'};
 
@@ -277,7 +279,7 @@ svg.innerHTML=`<defs>
  <radialGradient id="arkG" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#ffe39a"/><stop offset=".55" stop-color="#d79a2b"/><stop offset="1" stop-color="#6b3f08"/></radialGradient>
  <linearGradient id="arkB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a4c8f"/><stop offset="1" stop-color="#0e1b3d"/></linearGradient>
  <clipPath id="mapClip"><rect x="0" y="0" width="800" height="800"/></clipPath><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.4" flood-color="#000" flood-opacity=".6"/></filter>
-</defs><g id="vp"><g id="Lterrain" clip-path="url(#mapClip)"></g><g id="Lpaint"></g><g id="Lgrid"></g><g id="Lzones"></g><g id="Lstage"></g><g id="Lcoords"></g>
+</defs><defs id="pdefs"></defs><g id="vp"><g id="Lterrain" clip-path="url(#mapClip)"></g><g id="Lpaint"></g><g id="Lgrid"></g><g id="Lzones"></g><g id="Lstage"></g><g id="Lcoords"></g>
 <g id="Lstruct"></g><g id="Larrows"></g><g id="Lshields"></g><g id="Lpins"></g><g id="Lsel"></g><g id="Ltmp"></g></g>`;
 const L=id=>svg.querySelector('#'+id);
 
@@ -295,10 +297,27 @@ function renderTerrain(){
  let c='';for(let i=0;i<N;i++){c+=`<text x="${i*U+U/2}" y="-12">${i+1}</text><text x="-17" y="${i*U+U/2+4}">${i+1}</text>`}
  L('Lcoords').innerHTML=`<g fill="#7f93b3" font-size="11" text-anchor="middle" font-weight="600">${c}</g>`;
 }
+const PATS=['Solid','Stripes','Dots','Crosshatch','Grid','Wide stripes'];
+function allyIdx(a){return Math.max(0,S.alliances.filter(x=>x.camp==a.camp).indexOf(a))%PATS.length}
+function allyFill(a){const cp=camp(a.camp);if(!cp)return'#888';const i=allyIdx(a);return i?`url(#pt-${cp.id}-${i})`:cp.color}
+function colorOf(v){if(typeof v==='string'){const a=ally(v);return a?(camp(a.camp)||{}).color:'#888'}return(camp(v)||{}).color||'#888'}
+function cellInfo(v){if(typeof v==='string'){const a=ally(v);if(!a)return null;const cp=camp(a.camp);return cp?{cp,a,idx:allyIdx(a)}:null}const cp=camp(v);return cp?{cp,a:null,idx:0}:null}
+function renderPatDefs(){let d='';for(const c of S.camps){const col=c.color,b=n=>`<rect width="${n}" height="${n}" fill="${col}" fill-opacity=".3"/>`;
+ d+=`<pattern id="pt-${c.id}-1" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">${b(8)}<rect width="4" height="8" fill="${col}"/></pattern>`
+  +`<pattern id="pt-${c.id}-2" width="10" height="10" patternUnits="userSpaceOnUse">${b(10)}<circle cx="5" cy="5" r="2.8" fill="${col}"/></pattern>`
+  +`<pattern id="pt-${c.id}-3" width="9" height="9" patternUnits="userSpaceOnUse">${b(9)}<path d="M0 0L9 9M9 0L0 9" stroke="${col}" stroke-width="2.2"/></pattern>`
+  +`<pattern id="pt-${c.id}-4" width="9" height="9" patternUnits="userSpaceOnUse">${b(9)}<path d="M0 1H9M1 0V9" stroke="${col}" stroke-width="2.2"/></pattern>`
+  +`<pattern id="pt-${c.id}-5" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">${b(14)}<rect width="6" height="14" fill="${col}"/></pattern>`}
+ svg.querySelector('#pdefs').innerHTML=d}
 function renderPaint(){
- const ph=P();let s='';const op=S.ui.paintOp;
- for(const k in ph.cells){const cp=camp(ph.cells[k]);if(!cp)continue;const[c,r]=k.split(',').map(Number);s+=`<rect x="${c*U}" y="${r*U}" width="${U}" height="${U}" fill="${cp.color}" fill-opacity="${op}"/>`}
- L('Lpaint').innerHTML=s;L('Lpaint').style.display=S.ui.layers.paint?'':'none';
+ renderPatDefs();
+ const ph=P();let s='',lab='';const op=S.ui.paintOp,av=S.ui.allyView!==0,big=view.k>=1.8;
+ for(const k in ph.cells){const inf=cellInfo(ph.cells[k]);if(!inf)continue;const[c,r]=k.split(',').map(Number);
+  const pat=av&&inf.a&&inf.idx;const fill=pat?`url(#pt-${inf.cp.id}-${inf.idx})`:inf.cp.color;
+  s+=`<rect x="${c*U}" y="${r*U}" width="${U}" height="${U}" fill="${fill}" opacity="${pat?Math.min(.95,op+.25):op}"/>`;
+  if(av&&inf.a&&big)lab+=`<text x="${c*U+U/2}" y="${r*U+U/2+3}">${esc(inf.a.tag)}</text>`}
+ L('Lpaint').innerHTML=s+(lab?`<g font-size="8.5" font-weight="800" fill="#fff" stroke="#000" stroke-width="2" paint-order="stroke" text-anchor="middle" pointer-events="none">${lab}</g>`:'');
+ L('Lpaint').style.display=S.ui.layers.paint?'':'none';
 }
 function renderStage(){
  const st=S.ui.stage;if(!st){L('Lstage').innerHTML='';return}
@@ -352,6 +371,7 @@ function shieldSVG(a,mini){
  <path d="M-15.5,-13 L0,-18.5 L15.5,-13 L15.5,-8 L0,-13.5 L-15.5,-8 Z" fill="#fff" opacity=".28"/>
  ${a.logo?`<image href="${esc(a.logo)}" x="-12" y="-13" width="24" height="24" preserveAspectRatio="xMidYMid slice"/>`:`<text y="4" font-size="${fs}" font-weight="900" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="2.6" paint-order="stroke">${esc(t)}</text>`}
  <text y="15" font-size="6.5" font-weight="700" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="1.6" paint-order="stroke">${esc(a.server)}</text>
+ ${a.id&&ally(a.id)?`<circle cx="15" cy="-16" r="7.5" fill="#fff"/><circle cx="15" cy="-16" r="6.2" fill="${allyFill(a)}" stroke="#000" stroke-width=".8"/>`:''}
  ${mini?'':`<g transform="translate(0,30)"><rect x="-17" y="-6" width="34" height="11" rx="3" fill="${rl.c}" stroke="#000" stroke-width=".8"/><text y="2.6" font-size="7" font-weight="900" fill="${rl.fg}" text-anchor="middle">${rl.t}</text></g>`}`;
 }
 function renderShields(){
@@ -404,29 +424,33 @@ function renderSel(){
 }
 function renderLayers(){const ly=S.ui.layers;L('Lgrid').style.display=ly.grid?'':'none';L('Lcoords').style.display=ly.coords?'':'none'}
 function renderMap(){renderPaint();renderStage();renderStructs();renderArrows();renderShields();renderPins();renderSel();renderLayers()}
-function applyView(){L('vp').setAttribute('transform',`translate(${view.x},${view.y}) scale(${view.k})`)}
+let lastBig=false;
+function applyView(){L('vp').setAttribute('transform',`translate(${view.x},${view.y}) scale(${view.k})`);const big=view.k>=1.8;if(big!==lastBig){lastBig=big;if(S.ui.allyView!==0)renderPaint()}}
 
 /* ================= TOOLBAR / PALETTE ================= */
 function renderToolbar(){
  $('#toolbar').innerHTML='<span class="lbl">Tools</span>'+TOOLS.map(([k,n])=>`<button data-tool="${k}" class="${tool===k?'on':''}">${n}</button>`).join('');
  $('#hint').textContent=tool==='route'&&routeStart?'Now tap where the route ends':HINTS[tool];
 }
+function brushOn(v){return String(paintVal)===String(v)}
 function renderPalette(){
- $('#palette').innerHTML='<span class="lbl">Territory colour · drag onto map</span>'+S.camps.map(c=>`<div class="sw ${paintCamp==c.id?'on':''}" data-sw="${c.id}"><i style="background:${c.color}"></i>${esc(c.name)} <span class="chip" style="background:${REL[c.rel].c};color:${REL[c.rel].fg}">${REL[c.rel].t}</span></div>`).join('')
- +`<label class="row" style="white-space:nowrap;margin-left:6px"><input type="checkbox" id="dropFill" ${dropFill?'checked':''}> drop fills whole zone</label>`;
+ $('#palette').innerHTML='<span class="lbl">Camp colour · drag onto map</span>'+S.camps.map(c=>`<div class="sw ${brushOn(c.id)?'on':''}" data-sw="${c.id}"><i style="background:${c.color}"></i>${esc(c.name)} <span class="chip" style="background:${REL[c.rel].c};color:${REL[c.rel].fg}">${REL[c.rel].t}</span></div>`).join('')
+ +`<label class="row" style="white-space:nowrap;margin-left:6px"><input type="checkbox" id="dropFill" ${dropFill?'checked':''}> drop fills whole zone</label>`
+ +`<label class="row" style="white-space:nowrap;margin-left:6px"><input type="checkbox" id="allyView" ${S.ui.allyView!==0?'checked':''}> alliance view</label>`;
+ $('#palette2').innerHTML='<span class="lbl">Alliance brush</span>'+S.camps.map(c=>S.alliances.filter(a=>a.camp==c.id).map(a=>`<div class="sw sm ${brushOn(a.id)?'on':''}" data-sw="${a.id}" title="${esc(a.server)} [${esc(a.tag)}] · ${PATS[allyIdx(a)]}"><svg width="16" height="16"><rect width="16" height="16" rx="3" fill="${allyFill(a)}" stroke="${c.color}" stroke-width="1.5"/></svg>${esc(a.tag)}</div>`).join('')).join('<span style="width:8px;flex:none"></span>');
 }
 $('#toolbar').addEventListener('click',e=>{const b=e.target.closest('[data-tool]');if(!b)return;tool=b.dataset.tool;routeStart=null;L('Ltmp').innerHTML='';renderToolbar()});
-$('#palette').addEventListener('change',e=>{if(e.target.id==='dropFill')dropFill=e.target.checked});
+$('#palette').addEventListener('change',e=>{if(e.target.id==='dropFill')dropFill=e.target.checked;if(e.target.id==='allyView'){S.ui.allyView=e.target.checked?1:0;commit();renderPaint()}});
 
 /* swatch drag */
 const ghost=$('#ghost');let swDrag=null;
-$('#palette').addEventListener('pointerdown',e=>{const sw=e.target.closest('[data-sw]');if(!sw)return;e.preventDefault();
- swDrag={id:+sw.dataset.sw,x:e.clientX,y:e.clientY,moved:false};ghost.style.background=camp(swDrag.id).color});
+document.addEventListener('pointerdown',e=>{const sw=e.target.closest('#palette [data-sw],#palette2 [data-sw]');if(!sw)return;e.preventDefault();const raw=sw.dataset.sw;
+ swDrag={id:/^\d+$/.test(raw)?+raw:raw,x:e.clientX,y:e.clientY,moved:false};ghost.style.background=colorOf(swDrag.id)});
 window.addEventListener('pointermove',e=>{if(!swDrag)return;if(Math.hypot(e.clientX-swDrag.x,e.clientY-swDrag.y)>6)swDrag.moved=true;
  if(swDrag.moved){ghost.style.display='block';ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';
   const m=overMap(e);L('Ltmp').innerHTML=m?hoverOutline(m):''}});
 window.addEventListener('pointerup',e=>{if(!swDrag)return;const d=swDrag;swDrag=null;ghost.style.display='none';L('Ltmp').innerHTML='';
- paintCamp=d.id;if(!d.moved){tool='paint';renderToolbar();renderPalette();afterBusy();return}
+ paintVal=d.id;if(!d.moved){tool='paint';renderToolbar();renderPalette();afterBusy();return}
  const m=overMap(e);if(m){if(dropFill)fillAt(m,d.id);else setCell(m,d.id);commit();renderPaint();renderPanel()}renderPalette();afterBusy()});
 function overMap(e){const r=svg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return null;return toMap(e)}
 function hoverOutline(m){if(dropFill){const z=zoneAt(m.x,m.y);return z?`<polygon points="${z.pts.map(p=>p[0]*U+','+p[1]*U).join(' ')}" fill="#fff" fill-opacity=".15" stroke="#fff" stroke-width="3"/>`:''}
@@ -437,7 +461,7 @@ function toSvg(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;re
 function toMap(e){const p=toSvg(e);return{x:(p.x-view.x)/view.k/U,y:(p.y-view.y)/view.k/U}}
 function setCell(m,cid){const c=Math.floor(m.x),r=Math.floor(m.y);if(c<0||r<0||c>=N||r>=N)return false;const k=c+','+r;
  if(cid==null){if(!(k in P().cells))return false;delete P().cells[k]}else{if(P().cells[k]==cid)return false;P().cells[k]=cid}return true}
-function fillAt(m,cid=paintCamp){const z=zoneAt(m.x,m.y);if(!z)return;for(const k in CELLZ)if(CELLZ[k]===z.id){if(cid==null)delete P().cells[k];else P().cells[k]=cid}renderPaint()}
+function fillAt(m,cid=paintVal){const z=zoneAt(m.x,m.y);if(!z)return;for(const k in CELLZ)if(CELLZ[k]===z.id){if(cid==null)delete P().cells[k];else P().cells[k]=cid}renderPaint()}
 const ptrs=new Map();let drag=null;
 svg.addEventListener('pointerdown',e=>{
  svg.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,toSvg(e));
@@ -449,7 +473,7 @@ svg.addEventListener('pointerdown',e=>{
   if(hit){const k=hit.dataset.kind,id=hit.dataset.id;select(k,id);
    if(k==='ally'||k==='pin'){const o=k==='ally'?P().pos[id]:P().pins.find(p=>p.id===id);drag={type:'obj',k,id,o,dx:o.x-m.x,dy:o.y-m.y,raw0:raw,moved:false};return}}
   drag={type:'pan',raw0:raw,v0:{...view},cell:!hit,m};return}
- if(tool==='paint'||tool==='erase'){if(setCell(m,tool==='erase'?null:paintCamp))renderPaint();drag={type:'paint'};return}
+ if(tool==='paint'||tool==='erase'){if(setCell(m,tool==='erase'?null:paintVal))renderPaint();drag={type:'paint'};return}
  if(tool==='fill'){fillAt(m);commit();renderPanel();return}
  if(PINT[tool]){const p={id:uid('p'),type:tool,x:m.x,y:m.y,title:'',text:'',camp:tool==='attack'||tool==='defense'?(S.camps.find(c=>c.rel==='us')||{}).id||'':'',time:''};
   P().pins.push(p);commit();tool='select';renderToolbar();select('pin',p.id,true);renderPins();return}
@@ -469,7 +493,7 @@ svg.addEventListener('pointermove',e=>{
  else if(drag.type==='obj'){if(Math.hypot(raw.x-drag.raw0.x,raw.y-drag.raw0.y)>3)drag.moved=true;if(!drag.moved)return;
   const m=toMap(e);drag.o.x=Math.max(0,Math.min(N,m.x+drag.dx));drag.o.y=Math.max(0,Math.min(N,m.y+drag.dy));
   drag.k==='ally'?renderShields():renderPins();renderSel()}
- else if(drag.type==='paint'){if(setCell(toMap(e),tool==='erase'?null:paintCamp))renderPaint()}
+ else if(drag.type==='paint'){if(setCell(toMap(e),tool==='erase'?null:paintVal))renderPaint()}
 });
 function endPtr(e){ptrs.delete(e.pointerId);if(!drag)return;
  if(drag.type==='pinch'){if(ptrs.size<2)drag=null;return}
@@ -506,12 +530,13 @@ function renderPanel(){const b=$('#pbody');
  }
  else if(tab==='sel'){b.innerHTML=selPanel()}
  else if(tab==='plan'){const ly=S.ui.layers,ph=P();
-  const counts=S.camps.map(c=>[c,Object.values(ph.cells).filter(v=>v==c.id).length]);
+  const cv=Object.values(ph.cells),own=v=>{const i=cellInfo(v);return i?i.cp.id:null};const counts=S.camps.map(c=>[c,cv.filter(v=>own(v)===c.id).length,cv.filter(v=>v===c.id).length,S.alliances.filter(a=>a.camp==c.id).map(a=>[a,cv.filter(v=>v===a.id).length])]);
   b.innerHTML=`<div class="card"><h3>Week / phase snapshots</h3>${f('Current snapshot name',`<input data-g="phname" value="${esc(ph.name)}">`)}
    <div class="mut">Each snapshot keeps its own painted territory, structure owners, pins, routes and alliance positions.</div>
    <div class="btns">${S.phases.map((p,i)=>`<button data-act="goPh" data-i="${i}" class="${i===S.cur?'on':''}">${esc(p.name)}</button>`).join('')}</div>
    <div class="btns"><button data-act="dupPh">Duplicate as next week</button><button data-act="newPh">New blank</button><button class="danger" data-act="delPh">Delete</button></div></div>
-  <div class="card"><h3>Territory held (this snapshot)</h3>${counts.map(([c,n])=>`<div class="row" style="display:flex;gap:8px;align-items:center"><i style="width:12px;height:12px;background:${c.color};border-radius:3px;display:inline-block"></i>${esc(c.name)}<span class="sp"></span><b>${n}</b> cells</div>`).join('')}
+  <div class="card"><h3>Territory held (this snapshot)</h3>${counts.map(([c,n,campOnly,al])=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><i style="width:12px;height:12px;background:${c.color};border-radius:3px;display:inline-block"></i><b>${esc(c.name)}</b><span class="sp"></span><b>${n}</b> cells</div>
+   ${al.map(([a,k])=>`<div class="mut" style="display:flex;gap:8px;align-items:center;padding-left:20px"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="${allyFill(a)}"/></svg>${esc(a.server)} [${esc(a.tag)}]<span class="sp"></span>${k}</div>`).join('')}${campOnly?`<div class="mut" style="padding-left:20px;display:flex"><span>camp-level (no alliance)</span><span class="sp"></span>${campOnly}</div>`:''}`).join('')}
    <div class="btns"><button class="danger" data-act="clearPaint">Clear painting</button></div></div>
   <div class="card"><h3>Season stage highlight <span class="tag">inferred</span></h3><select data-g="stage">${['Off','1 · Camp home zones','2 · Outer belts','3 · Inner ring','4 · Ark Core district'].map((n,i)=>`<option value="${i}" ${S.ui.stage==i?'selected':''}>${n}</option>`).join('')}</select>
    <div class="mut" style="margin-top:4px">Order taken from the 4 thumbnails on the in-game Season Map. Opening dates are not given — track them yourself.</div></div>
@@ -534,6 +559,7 @@ function renderPanel(){const b=$('#pbody');
    <p><b style="color:#f1c35a">Gold box 5–7</b> / <b>white box 1–4</b>: passes on zone borders (number copied from the reference).</p>
    <p><b>Pin with coloured badge 1–6</b>: site markers at grid corners. Probably Aberrant Crystal Mining Sites; badge colour copies the reference.</p>
    <p><b>Rock fort</b>: fortified structure (exact type not named in the references).</p>
+   <p><b>Alliance territory</b>: camp colour plus a pattern. In each camp the 1st alliance is solid, 2nd stripes, 3rd dots, 4th crosshatch. The same pattern shows in the badge on each shield, and tags appear on cells when you zoom in. Untick “alliance view” to see plain camp colours.</p>
    <p><b>Shields</b>: alliances in camp colour; chip under each shows US / ALLY / ENEMY / TBD. A dashed ring means the spot is still provisional.</p></div></div>
   <div class="card"><h3>Reconstruction notes</h3><div class="mut">
    <p>The layout follows your AtlantisHub 2D map: 20×20 cells, 4 camp HQs, a 2×2 Ark Core, 24 passes, 68 site pins and 28 fortresses.</p>
@@ -589,7 +615,7 @@ function selPanel(){
    ${f('Objective tag',`<select data-s="obj">${[['','None'],['attack','Attack target'],['defend','Defend'],['hold','Hold']].map(([v,n])=>`<option value="${v}" ${o.obj===v?'selected':''}>${n}</option>`).join('')}</select>`)}
    ${f('Notes / assigned',`<textarea data-s="note">${esc(o.note||'')}</textarea>`)}</div>`}
  if(sel.kind==='cell'){const[c,r]=sel.id.split(',').map(Number);const z=ZONES.find(q=>q.id===CELLZ[sel.id]);
-  return`<div class="card"><h3>Cell ${c+1}, ${r+1}</h3><div class="mut">${z?esc(z.name):''}</div>${f('Held by',`<select data-cell="${sel.id}">${campOpts(ph.cells[sel.id],'— unpainted —')}</select>`)}
+  return`<div class="card"><h3>Cell ${c+1}, ${r+1}</h3><div class="mut">${z?esc(z.name):''}</div>${f('Held by',`<select data-cell="${sel.id}"><option value="">— unpainted —</option>${S.camps.map(c=>`<optgroup label="${esc(c.name)}"><option value="${c.id}" ${ph.cells[sel.id]===c.id?'selected':''}>${esc(c.name)} (whole camp)</option>${S.alliances.filter(a=>a.camp==c.id).map(a=>`<option value="${a.id}" ${ph.cells[sel.id]===a.id?'selected':''}>${esc(a.server)} [${esc(a.tag)}]</option>`).join('')}</optgroup>`).join('')}</select>`)}
    <div class="btns"><button data-act="fillCellZone">Paint this whole zone in the selected colour</button></div></div>`}
  if(sel.kind==='ally'){const a=ally(sel.id),p=ph.pos[a.id]||{};
   return`<div class="card"><h3>${miniShield(a)} Alliance</h3><div class="grid2">${f('Server',`<input data-a="${a.id}" data-f="server" value="${esc(a.server)}">`)}${f('Tag (shown on shield)',`<input data-a="${a.id}" data-f="tag" value="${esc(a.tag)}">`)}</div>
@@ -620,7 +646,7 @@ function onField(e,final){const t=e.target,ph=P();let mapOnly=true;
  if(t.dataset.c){const c=camp(t.dataset.c);c[t.dataset.f]=t.value;if(final){renderPalette()}}
  else if(t.dataset.a){const a=ally(t.dataset.a);const fd=t.dataset.f;if(fd==='conf'){ph.pos[a.id].conf=t.checked}else if(fd==='camp'){a.camp=+t.value}else a[fd]=t.value;}
  else if(t.dataset.s){const o=ph.sinfo[sel.id]||(ph.sinfo[sel.id]={});o[t.dataset.s]=t.dataset.s==='owner'?(t.value?+t.value:''):t.value}
- else if(t.dataset.cell){if(t.value)ph.cells[t.dataset.cell]=+t.value;else delete ph.cells[t.dataset.cell]}
+ else if(t.dataset.cell){if(t.value)ph.cells[t.dataset.cell]=/^\d+$/.test(t.value)?+t.value:t.value;else delete ph.cells[t.dataset.cell]}
  else if(t.dataset.p){const p=ph.pins.find(q=>q.id===sel.id);p[t.dataset.p]=t.dataset.p==='camp'?(t.value?+t.value:''):t.value;if(t.dataset.p==='type'&&final)mapOnly=false}
  else if(t.dataset.r){const a=ph.arrows.find(q=>q.id===sel.id);a[t.dataset.r]=t.type==='checkbox'?t.checked:t.value}
  else if(t.dataset.t){S.intel.trade[t.dataset.t]=t.value}
@@ -634,7 +660,7 @@ pb.addEventListener('change',e=>onField(e,true));
 pb.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;e.preventDefault();const act=b.dataset.act,ph=P();
  switch(act){
  case'addAlly':{const c=+b.dataset.c,id=uid('a'),[hx,hy]=HQ[c];S.alliances.push({id,camp:c,server:'#',tag:'NEW'});S.phases.forEach(p=>p.pos[id]={x:hx,y:hy+(c<=2?1.5:-1.5),conf:false});commit();renderMap();renderPanel();break}
- case'delAlly':if(confirm('Delete this alliance from every snapshot?')){S.alliances=S.alliances.filter(a=>a.id!==b.dataset.id);S.phases.forEach(p=>delete p.pos[b.dataset.id]);delete S.formations[b.dataset.id];sel=null;commit();renderMap();renderPanel()}break;
+ case'delAlly':if(confirm('Delete this alliance from every snapshot?')){{const dead=ally(b.dataset.id);S.phases.forEach(p=>{for(const k in p.cells)if(p.cells[k]===dead.id)p.cells[k]=dead.camp})}S.alliances=S.alliances.filter(a=>a.id!==b.dataset.id);S.phases.forEach(p=>delete p.pos[b.dataset.id]);delete S.formations[b.dataset.id];sel=null;commit();renderMap();renderPanel()}break;
  case'clearLogo':ally(b.dataset.id).logo='';commit();renderMap();renderPanel();break;
  case'openForm':openFormation(b.dataset.id);break;
  case'delSel':if(sel.kind==='pin')ph.pins=ph.pins.filter(p=>p.id!==sel.id);else if(sel.kind==='arrow')ph.arrows=ph.arrows.filter(p=>p.id!==sel.id);sel=null;commit();renderMap();renderPanel();break;
