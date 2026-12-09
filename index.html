@@ -51,7 +51,7 @@ aside{width:380px;border-left:1px solid var(--line);background:var(--panel);disp
 .f{margin:6px 0}.f>span{display:block;color:var(--mut);font-size:11px;margin-bottom:2px;text-transform:uppercase;letter-spacing:.6px}
 .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
-.rrow{display:grid;grid-template-columns:28px 1fr 34px 58px;gap:6px;padding:5px 8px;border-bottom:1px solid #1a2840;align-items:center;font-size:13px}.rrow.hide{display:none}
+.rrow{display:grid;grid-template-columns:26px 1fr 30px 34px 56px;gap:6px;padding:5px 8px;border-bottom:1px solid #1a2840;align-items:center;font-size:13px}.rrow.hide{display:none}.rrow.head{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px;position:sticky;top:0;background:#0e182b;z-index:1}.tw{text-align:center}.tw.low{color:#ffb35c;font-weight:700}
 .tag{display:inline-block;font-size:10px;border:1px solid #6b5a2a;color:#e8c56a;border-radius:5px;padding:0 5px;margin-left:4px}
 #ghost{position:fixed;pointer-events:none;width:30px;height:30px;border-radius:6px;border:2px solid #fff;display:none;z-index:50;opacity:.85;transform:translate(-50%,-50%)}
 .overlay{position:fixed;inset:0;background:#050a14f2;z-index:40;display:none;flex-direction:column}
@@ -623,19 +623,21 @@ function parseRoster(text){
  return{members,error:members.length?'':'No player rows found.'}}
 function rosterStats(ms){const pw=ms.map(m=>m.power).filter(v=>v!=null);const tot=pw.reduce((a,b)=>a+b,0);const ranks={};ms.forEach(m=>{const k=m.rank||'?';ranks[k]=(ranks[k]||0)+1});
  const cnt={};ms.forEach(m=>{const k=m.name.trim().toLowerCase();cnt[k]=(cnt[k]||0)+1});const dups=[...new Set(ms.filter(m=>cnt[m.name.trim().toLowerCase()]>1).map(m=>m.name))];
- return{n:ms.length,tot,avg:pw.length?tot/pw.length:null,top:pw.length?Math.max(...pw):null,ranks,dups,top20:byPower(ms).slice(0,20).reduce((a,m)=>a+(m.power||0),0)}}
+ const towers={};ms.forEach(m=>{const k=m.tower==null?'?':'T'+m.tower;towers[k]=(towers[k]||0)+1});
+ return{n:ms.length,tot,avg:pw.length?tot/pw.length:null,top:pw.length?Math.max(...pw):null,ranks,towers,dups,top20:byPower(ms).slice(0,20).reduce((a,m)=>a+(m.power||0),0)}}
 function rosterCard(a){
  const r=rosterOf(a.id);let h=`<div class="card"><h3>📋 Roster</h3>`;
  if(r&&r.members.length){const st=rosterStats(r.members);const ms=byPower(r.members);
   h+=`<div class="grid2" style="margin-bottom:6px"><div><div class="mut">Players</div><b style="font-size:18px">${st.n}</b></div><div><div class="mut">Total power</div><b style="font-size:18px">${fmtG(st.tot)}</b></div>
    <div><div class="mut">Average</div><b>${fmtG(st.avg)}</b></div><div><div class="mut">Top 20 total</div><b>${fmtG(st.top20)}</b></div></div>
    <div class="mut">${Object.entries(st.ranks).sort().map(([k,v])=>`${esc(k)}: ${v}`).join(' · ')}${r.updated?` · updated ${esc(String(r.updated).slice(0,10))}`:''}</div>
+   <div class="mut">Tower: ${Object.entries(st.towers).sort((a,b)=>(parseInt(b[0].slice(1))||0)-(parseInt(a[0].slice(1))||0)).map(([k,v])=>`<span class="${k!=='T10'?'tw low':''}">${esc(k)}: ${v}</span>`).join(' · ')}</div>
    ${st.dups.length?`<div class="mut" style="color:#ffcf7a;margin-top:4px">⚠ Same name appears more than once: ${st.dups.map(esc).join(', ')} — verify</div>`:''}
-   <input data-rsearch="1" placeholder="🔍 Search players…" style="margin:8px 0 4px">
-   <div id="rList" style="max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px">
-   ${ms.map((m,i)=>`<div class="rrow" data-n="${esc((m.name+' '+m.rank+' '+m.role+' '+m.notes).toLowerCase())}">
+   <input data-rsearch="1" placeholder="🔍 Search name, rank (R4) or tower (T9)…" style="margin:8px 0 4px">
+   <div id="rList" style="max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px"><div class="rrow head"><span>#</span><span>Player</span><span>Rank</span><span class="tw">Twr</span><span style="text-align:right">Power</span></div>
+   ${ms.map((m,i)=>`<div class="rrow" data-n="${esc((m.name+' '+m.rank+' '+(m.tower!=null?'t'+m.tower:'')+' '+m.role+' '+m.notes).toLowerCase())}">
     <span class="mut">${i+1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(m.name)}${m.role?` <span class="tag">${esc(m.role)}</span>`:''}${m.notes?`<div class="mut" style="color:#ffcf7a;font-size:11px">⚠ ${esc(m.notes)}</div>`:''}</span>
-    <span class="mut">${esc(m.rank)}</span><b style="text-align:right">${fmtG(m.power)}</b></div>`).join('')}
+    <span class="mut">${esc(m.rank)}</span><span class="tw ${m.tower!=null&&m.tower<10?'low':''}">${m.tower==null?'—':m.tower}</span><b style="text-align:right">${fmtG(m.power)}</b></div>`).join('')}
    </div><div class="mut" id="rCount" style="margin-top:4px">${st.n} shown · sorted by power</div>`;
  } else h+=`<div class="mut">No roster yet for ${esc(a.server)} [${esc(a.tag)}]. Paste one below.</div>`;
  h+=`<details style="margin-top:8px" ${r&&r.members.length?'':'open'}><summary class="mut" style="cursor:pointer">⬆ Import roster (replaces this alliance's list)</summary>
@@ -702,7 +704,7 @@ function onField(e,final){const t=e.target,ph=P();let mapOnly=true;
  else return;
  renderMap();if(final){commit();if(!mapOnly||t.tagName==='SELECT'||t.type==='checkbox'||t.type==='color')renderPanel()}}
 pb.addEventListener('input',e=>{const t=e.target;
- if(t.dataset.rsearch){const q=t.value.trim().toLowerCase();let n=0;pb.querySelectorAll('.rrow').forEach(r=>{const on=!q||r.dataset.n.includes(q);r.classList.toggle('hide',!on);if(on)n++});const c=$('#rCount');if(c)c.textContent=`${n} shown · sorted by power`;return}
+ if(t.dataset.rsearch){const q=t.value.trim().toLowerCase();let n=0;pb.querySelectorAll('.rrow:not(.head)').forEach(r=>{const on=!q||r.dataset.n.includes(q);r.classList.toggle('hide',!on);if(on)n++});const c=$('#rCount');if(c)c.textContent=`${n} shown · sorted by power`;return}
  if(t.id==='rPaste'){const p=parseRoster(t.value);$('#rPreview').textContent=t.value.trim()?(p.error||`Ready: ${p.members.length} players, total ${fmtG(rosterStats(p.members).tot)}`):'';return}
  onField(e,false)});
 pb.addEventListener('change',e=>{const t=e.target;if(!t.dataset.rfile||!t.files[0])return;const fr=new FileReader();fr.onload=()=>{const ta=$('#rPaste');ta.value=fr.result;ta.dispatchEvent(new Event('input',{bubbles:true}))};fr.readAsText(t.files[0])},true);
