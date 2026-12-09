@@ -335,7 +335,7 @@ function strat(c){return (S.strategy||{})[c]||null}
 function hasStrat(c){const x=strat(c);return !!(x&&(x.sim||x.text))}
 function ownInfo(id){const o=P().sinfo[id];return o&&o.owner!==''&&o.owner!=null?cellInfo(o.owner):null}
 function ownerRing(s,r){const i=ownInfo(s.id);if(!i)return'';const c=i.cp.color;return `<circle r="${r}" fill="${c}" fill-opacity=".45" stroke="${c}" stroke-width="3.5"/>`}
-function ownTag(s,dy){const i=ownInfo(s.id);if(!i)return'';const t=i.a?'['+i.a.tag+']':i.cp.name;const w=t.length*5.2+8;return `<g transform="translate(0,${dy})" pointer-events="none"><rect x="${-w/2}" y="-6.5" width="${w}" height="12" rx="3" fill="#0b1322" fill-opacity=".9" stroke="${i.cp.color}" stroke-width="1.2"/><text y="2.8" font-size="8" font-weight="800" fill="#fff" text-anchor="middle">${esc(t)}</text></g>`}
+function ownTag(s,dy){const i=ownInfo(s.id),lb=((P().sinfo[s.id]||{}).label||'').trim();if(!i&&!lb)return'';const t=lb||(i.a?'['+i.a.tag+']':i.cp.name);const col=i?i.cp.color:'#c9d3e0';const w=t.length*5.2+8;return `<g transform="translate(0,${dy})" pointer-events="none"><rect x="${-w/2}" y="-6.5" width="${w}" height="12" rx="3" fill="#0b1322" fill-opacity=".9" stroke="${col}" stroke-width="1.2"/><text y="2.8" font-size="8" font-weight="800" fill="#fff" text-anchor="middle">${esc(t)}</text></g>`}
 function objMark(s,dy){const o=P().sinfo[s.id];if(!o||!o.obj)return'';const m={attack:['#e5484d','ATTACK'],defend:['#2f7de1','DEFEND'],hold:['#f09a1a','HOLD']}[o.obj];if(!m)return'';
  return`<g transform="translate(0,${dy})"><rect x="-22" y="-7" width="44" height="13" rx="3" fill="${m[0]}" stroke="#000" stroke-width=".8"/><text y="3" font-size="8" font-weight="900" fill="#fff" text-anchor="middle">${m[1]}</text></g>`}
 function renderStructs(){
@@ -483,7 +483,7 @@ svg.addEventListener('pointerdown',e=>{
  if(tool==='select'){
   if(hit){const k=hit.dataset.kind,id=hit.dataset.id;select(k,id);
    if(k==='ally'||k==='pin'){const o=k==='ally'?P().pos[id]:P().pins.find(p=>p.id===id);drag={type:'obj',k,id,o,dx:o.x-m.x,dy:o.y-m.y,raw0:raw,moved:false};return}}
-  drag={type:'pan',raw0:raw,v0:{...view},cell:!hit,m,hq:(hit&&hit.dataset.kind==='st'&&SBYID[hit.dataset.id]&&SBYID[hit.dataset.id].kind==='hq')?SBYID[hit.dataset.id].camp:null};return}
+  drag={type:'pan',raw0:raw,v0:{...view},cell:!hit,m,stTap:!!(hit&&hit.dataset.kind==='st'),hq:(hit&&hit.dataset.kind==='st'&&SBYID[hit.dataset.id]&&SBYID[hit.dataset.id].kind==='hq')?SBYID[hit.dataset.id].camp:null};return}
  if((tool==='own'||tool==='erase')&&hit&&hit.dataset.kind==='st'&&SBYID[hit.dataset.id].kind!=='hq'){const o=P().sinfo[hit.dataset.id]||(P().sinfo[hit.dataset.id]={});if(tool==='own'){o.owner=paintVal;if(!o.status||o.status==='TBD')o.status='Captured'}else{o.owner=''}commit();renderStructs();renderPanel();return}
  if(tool==='own'){drag={type:'pan',raw0:raw,v0:{...view}};return}
  if(tool==='paint'||tool==='erase'){if(setCell(m,tool==='erase'?null:paintVal))renderPaint();drag={type:'paint'};return}
@@ -513,6 +513,7 @@ function endPtr(e){ptrs.delete(e.pointerId);if(!drag)return;
  if(drag.type==='obj'&&drag.moved){commit();renderPanel()}
  if(drag.type==='pan'&&drag.cell&&!drag.moved){const c=Math.floor(drag.m.x),r=Math.floor(drag.m.y);if(c>=0&&r>=0&&c<N&&r<N)select('cell',c+','+r);else select(null)}
  if(drag.type==='pan'&&drag.hq&&!drag.moved&&hasStrat(drag.hq)&&window.innerWidth<=820)openStrat(drag.hq);
+ else if(drag.type==='pan'&&drag.stTap&&!drag.moved&&window.innerWidth<=820){const a=document.querySelector('aside');if(a)a.scrollIntoView({behavior:'smooth',block:'start'})}
  if(drag.type==='paint'){commit();renderPanel()}
  drag=null;afterBusy()}
 svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',endPtr);
@@ -681,7 +682,8 @@ function selPanel(){
   return`<div class="card"><h3>${st.kind==='hq'?esc(camp(st.camp).name)+' HQ':KINDNAME[st.kind]}${st.lv?` <span class="chip" style="background:${st.kind==='pass'?'#3a2a10':LVC[st.lv]};color:#fff">${st.lv}</span>`:''}</h3>
    <div class="mut">Grid ≈ col ${(st.x+.5).toFixed(1).replace('.0','')}, row ${(st.y+.5).toFixed(1).replace('.0','')}${st.kind==='pass'?' · on border: '+esc(con.join(' ↔ ')):z?' · '+esc(z.name):''}</div>
    <p class="mut">${fact}</p>
-   ${f('Owned by',`<select data-s="owner"><option value="">— unowned / TBD —</option>${S.camps.map(c=>`<optgroup label="${esc(c.name)}"><option value="${c.id}" ${o.owner===c.id?'selected':''}>${esc(c.name)} (camp, alliance unknown)</option>${S.alliances.filter(a=>a.camp==c.id).map(a=>`<option value="${a.id}" ${o.owner===a.id?'selected':''}>${esc(a.server)} [${esc(a.tag)}]</option>`).join('')}</optgroup>`).join('')}</select>`)}
+   ${f('Who controls it (type any name; shows on the map)',`<input data-s="label" value="${esc(o.label||'')}" placeholder="e.g. HEĻ, or a player name">`)}
+   ${f('Owned by (sets the colour)',`<select data-s="owner"><option value="">— unowned / TBD —</option>${S.camps.map(c=>`<optgroup label="${esc(c.name)}"><option value="${c.id}" ${o.owner===c.id?'selected':''}>${esc(c.name)} (camp, alliance unknown)</option>${S.alliances.filter(a=>a.camp==c.id).map(a=>`<option value="${a.id}" ${o.owner===a.id?'selected':''}>${esc(a.server)} [${esc(a.tag)}]</option>`).join('')}</optgroup>`).join('')}</select>`)}
    ${f('Status',`<select data-s="status">${['TBD','Locked','Open','Contested','Captured'].map(x=>`<option ${o.status===x?'selected':''}>${x}</option>`).join('')}</select>`)}
    ${st.kind==='pass'||st.kind==='crystal'||st.kind==='ark'?f('Capture progress (enter manually)',`<input data-s="progress" value="${esc(o.progress||'')}" placeholder="TBD">`):''}
    ${f('Objective tag',`<select data-s="obj">${[['','None'],['attack','Attack target'],['defend','Defend'],['hold','Hold']].map(([v,n])=>`<option value="${v}" ${o.obj===v?'selected':''}>${n}</option>`).join('')}</select>`)}
