@@ -51,6 +51,7 @@ aside{width:380px;border-left:1px solid var(--line);background:var(--panel);disp
 .f{margin:6px 0}.f>span{display:block;color:var(--mut);font-size:11px;margin-bottom:2px;text-transform:uppercase;letter-spacing:.6px}
 .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
+.rrow{display:grid;grid-template-columns:28px 1fr 34px 58px;gap:6px;padding:5px 8px;border-bottom:1px solid #1a2840;align-items:center;font-size:13px}.rrow.hide{display:none}
 .tag{display:inline-block;font-size:10px;border:1px solid #6b5a2a;color:#e8c56a;border-radius:5px;padding:0 5px;margin-left:4px}
 #ghost{position:fixed;pointer-events:none;width:30px;height:30px;border-radius:6px;border:2px solid #fff;display:none;z-index:50;opacity:.85;transform:translate(-50%,-50%)}
 .overlay{position:fixed;inset:0;background:#050a14f2;z-index:40;display:none;flex-direction:column}
@@ -165,12 +166,12 @@ function defaultState(){
  const alliances=[],pos={};let n=0;
  for(const k of [1,2,3,4]){const[hx,hy]=HQ[k];const off=[[-1.75,-1.75],[1.75,-1.75],[-1.75,1.75],[1.75,1.75]];
   roster[k].forEach(([sv,tg],i)=>{const id='a'+(++n);alliances.push({id,camp:k,server:sv,tag:tg});pos[id]={x:hx+off[i][0],y:hy+off[i][1],conf:false}})}
- return{v:1,camps,alliances,cur:0,phases:[{name:'Week 1',cells:{},sinfo:{},pins:[],arrows:[],pos}],formations:{},
+ return{v:1,camps,alliances,cur:0,phases:[{name:'Week 1',cells:{},sinfo:{},pins:[],arrows:[],pos}],formations:{},rosters:{},
   intel:{trade:{status:'TBD',when:'TBD',notes:''},general:''},
   ui:{paintOp:.5,iconScale:1,stage:0,layers:{grid:1,paint:1,crystal:1,pass:1,fort:1,pins:1,cards:1,arrows:1,shields:1,coords:1}}};
 }
 let S, hist=[], fut=[], curFlat;
-function migrate(o){o.phases.forEach(p=>{if(!p.id)p.id=uid('w')});return o}
+function migrate(o){o.phases.forEach(p=>{if(!p.id)p.id=uid('w')});if(!o.rosters||typeof o.rosters!=='object')o.rosters={};return o}
 function load(){try{const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&o.v===1&&o.phases)return migrate(o)}}catch(e){}return migrate(defaultState())}
 S=load();
 /* ---- flat path model: used for undo/redo and for live sync (field-level merging) ---- */
@@ -180,7 +181,8 @@ function flatten(o,pre,out){out=out||{};if(o==null)return out;for(const[k,v] of 
 function nestFlat(fl,decode){const o={};for(const p in fl){const ks=p.split('/').map(k=>decode?decK(k):k);let c=o;for(let i=0;i<ks.length-1;i++){c=(c[ks[i]]&&typeof c[ks[i]]==='object')?c[ks[i]]:(c[ks[i]]={})}c[ks[ks.length-1]]=fl[p]}return o}
 function decodeTree(o){if(o==null||typeof o!=='object')return o;const r={};for(const[k,v] of Object.entries(o)){if(v==null)continue;r[decK(k)]=decodeTree(v)}return r}
 function toRemote(s){
- const R={camps:{},alliances:{},phases:{},formations:s.formations||{},intel:s.intel||{}};
+ const R={camps:{},alliances:{},phases:{},formations:s.formations||{},intel:s.intel||{},rosters:{}};
+ for(const[aid,r] of Object.entries(s.rosters||{})){if(!r||!Array.isArray(r.members))continue;const m={};r.members.forEach(x=>{const{id,...rest}=x;m[id]=rest});R.rosters[aid]={updated:r.updated||null,source:r.source||null,members:m}}
  s.camps.forEach(c=>R.camps[c.id]={name:c.name,color:c.color,rel:c.rel});
  s.alliances.forEach((a,i)=>R.alliances[a.id]={o:i,camp:a.camp,server:a.server,tag:a.tag,leader:a.leader,logo:a.logo,home:a.home?true:null});
  s.phases.forEach((p,i)=>{const pins={},arrows={};p.pins.forEach(q=>{const{id,...r}=q;pins[id]=r});p.arrows.forEach(q=>{const{id,...r}=q;arrows[id]=r});
@@ -197,8 +199,10 @@ function fromRemote(R){R=R||{};const D=defaultState();const ent=o=>o&&typeof o==
   pos:Object.fromEntries(ent(p.pos).map(([k,v])=>[k,{x:+v.x||0,y:+v.y||0,conf:!!v.conf}]))})).sort((a,b)=>a.o-b.o).map(({o,...p})=>p);
  if(!phases.length)phases=migrate(D).phases;
  const formations={};ent(R.formations).forEach(([k,F])=>{const fl=F.flag||{};formations[k]={cols:F.cols||'2,6,2',rows:F.rows||'3,6,2',slots:F.slots||{},flag:{x:fl.x!=null?+fl.x:5,y:fl.y!=null?+fl.y:-1.2},flagLabel:F.flagLabel||'Alliance Assembly Point',showNames:F.showNames?1:0}});
+ const rosters={};const num=v=>v==null||v===''||isNaN(+v)?null:+v;
+ ent(R.rosters).forEach(([aid,r])=>{rosters[aid]={updated:r.updated||'',source:r.source||'',members:ent(r.members).map(([id,m])=>({id,name:String(m.name||''),rank:String(m.rank||''),tower:num(m.tower),power:num(m.power),role:String(m.role||''),shot:String(m.shot||''),notes:String(m.notes||'')})).sort((a,b)=>a.id<b.id?-1:1)}});
  const it=R.intel||{},tr=it.trade||{};
- return{camps,alliances,phases,formations,intel:{trade:{status:tr.status||'',when:tr.when||'',notes:tr.notes||''},general:it.general||''}};
+ return{camps,alliances,phases,formations,rosters,intel:{trade:{status:tr.status||'',when:tr.when||'',notes:tr.notes||''},general:it.general||''}};
 }
 function rebuild(R){const ui=S.ui,curId=(S.phases[S.cur]||{}).id;const n=fromRemote(R);S={v:1,...n,ui,cur:Math.max(0,n.phases.findIndex(p=>p.id===curId))}}
 curFlat=flatten(toRemote(S));
@@ -525,7 +529,7 @@ function renderPanel(){const b=$('#pbody');
    <select data-c="${c.id}" data-f="rel" style="width:118px">${relOpts(c.rel)}</select></h3>
    <div class="mut">${['','NW · top-left','NE · top-right','SE · bottom-right','SW · bottom-left'][c.id]}</div>
    ${S.alliances.filter(a=>a.camp==c.id).map(a=>{const p=P().pos[a.id]||{};return`<div class="al">${miniShield(a)}<input value="${esc(a.server)}" data-a="${a.id}" data-f="server" placeholder="#000">
-    <input value="${esc(a.tag)}" data-a="${a.id}" data-f="tag" placeholder="TAG"><span><label class="row mut" title="Position confirmed"><input type="checkbox" data-a="${a.id}" data-f="conf" ${p.conf?'checked':''}>✓</label></span></div>`}).join('')}
+    <input value="${esc(a.tag)}" data-a="${a.id}" data-f="tag" placeholder="TAG" title="${rosterOf(a.id)?rosterOf(a.id).members.length+' players · '+fmtG(rosterStats(rosterOf(a.id).members).tot):'no roster'}"><span><label class="row mut" title="Position confirmed"><input type="checkbox" data-a="${a.id}" data-f="conf" ${p.conf?'checked':''}>✓</label></span></div>`}).join('')}
    <div class="btns"><button data-act="addAlly" data-c="${c.id}">＋ Alliance</button></div></div>`).join('');
  }
  else if(tab==='sel'){b.innerHTML=selPanel()}
@@ -600,6 +604,47 @@ function liveCard(){
     }
   }
 }</pre></details></div>`}
+/* ---------- ROSTERS ---------- */
+const fmtG=v=>v==null?'—':(Math.round(v*100)/100).toFixed(2)+'G';
+function rosterOf(aid){const r=S.rosters&&S.rosters[aid];return r&&Array.isArray(r.members)?r:null}
+function byPower(ms){return ms.slice().sort((a,b)=>(b.power??-1)-(a.power??-1)||a.name.localeCompare(b.name))}
+function parseRoster(text){
+ const lines=String(text||'').replace(/\r/g,'').split('\n').filter(l=>l.trim());if(!lines.length)return{members:[],error:'Nothing pasted.'};
+ const delim=lines[0].includes('\t')?'\t':',';
+ const split=l=>delim==='\t'?l.split('\t'):(l.match(/("([^"]|"")*"|[^,]*)(,|$)/g)||[]).map(c=>c.replace(/,$/,'').replace(/^"|"$/g,'').replace(/""/g,'"')).slice(0,-1);
+ let rows=lines.map(split);let idx={name:0,rank:1,tower:2,power:3,role:4,shot:5,notes:6};
+ const h=rows[0].map(c=>c.trim().toLowerCase());
+ if(h.some(c=>c==='member'||c==='name'||c.startsWith('power'))){
+  const f=(...k)=>h.findIndex(c=>k.some(x=>c===x||c.startsWith(x)));
+  idx={name:f('member','name','player'),rank:f('rank'),tower:f('tower'),power:f('power'),role:f('role'),shot:f('screenshot','shot'),notes:f('notes','note')};rows=rows.slice(1)}
+ if(idx.name<0)return{members:[],error:'Could not find a Member column.'};
+ const g=(r,i)=>i>=0&&r[i]!=null?String(r[i]).trim():'';const n=v=>{const x=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(x)?null:x};
+ const members=[];rows.forEach(r=>{const name=g(r,idx.name);if(!name)return;members.push({id:'m'+String(members.length).padStart(3,'0'),name,rank:g(r,idx.rank),tower:n(g(r,idx.tower)),power:n(g(r,idx.power)),role:g(r,idx.role),shot:g(r,idx.shot),notes:g(r,idx.notes)})});
+ return{members,error:members.length?'':'No player rows found.'}}
+function rosterStats(ms){const pw=ms.map(m=>m.power).filter(v=>v!=null);const tot=pw.reduce((a,b)=>a+b,0);const ranks={};ms.forEach(m=>{const k=m.rank||'?';ranks[k]=(ranks[k]||0)+1});
+ const cnt={};ms.forEach(m=>{const k=m.name.trim().toLowerCase();cnt[k]=(cnt[k]||0)+1});const dups=[...new Set(ms.filter(m=>cnt[m.name.trim().toLowerCase()]>1).map(m=>m.name))];
+ return{n:ms.length,tot,avg:pw.length?tot/pw.length:null,top:pw.length?Math.max(...pw):null,ranks,dups,top20:byPower(ms).slice(0,20).reduce((a,m)=>a+(m.power||0),0)}}
+function rosterCard(a){
+ const r=rosterOf(a.id);let h=`<div class="card"><h3>📋 Roster</h3>`;
+ if(r&&r.members.length){const st=rosterStats(r.members);const ms=byPower(r.members);
+  h+=`<div class="grid2" style="margin-bottom:6px"><div><div class="mut">Players</div><b style="font-size:18px">${st.n}</b></div><div><div class="mut">Total power</div><b style="font-size:18px">${fmtG(st.tot)}</b></div>
+   <div><div class="mut">Average</div><b>${fmtG(st.avg)}</b></div><div><div class="mut">Top 20 total</div><b>${fmtG(st.top20)}</b></div></div>
+   <div class="mut">${Object.entries(st.ranks).sort().map(([k,v])=>`${esc(k)}: ${v}`).join(' · ')}${r.updated?` · updated ${esc(String(r.updated).slice(0,10))}`:''}</div>
+   ${st.dups.length?`<div class="mut" style="color:#ffcf7a;margin-top:4px">⚠ Same name appears more than once: ${st.dups.map(esc).join(', ')} — verify</div>`:''}
+   <input data-rsearch="1" placeholder="🔍 Search players…" style="margin:8px 0 4px">
+   <div id="rList" style="max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px">
+   ${ms.map((m,i)=>`<div class="rrow" data-n="${esc((m.name+' '+m.rank+' '+m.role+' '+m.notes).toLowerCase())}">
+    <span class="mut">${i+1}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(m.name)}${m.role?` <span class="tag">${esc(m.role)}</span>`:''}${m.notes?`<div class="mut" style="color:#ffcf7a;font-size:11px">⚠ ${esc(m.notes)}</div>`:''}</span>
+    <span class="mut">${esc(m.rank)}</span><b style="text-align:right">${fmtG(m.power)}</b></div>`).join('')}
+   </div><div class="mut" id="rCount" style="margin-top:4px">${st.n} shown · sorted by power</div>`;
+ } else h+=`<div class="mut">No roster yet for ${esc(a.server)} [${esc(a.tag)}]. Paste one below.</div>`;
+ h+=`<details style="margin-top:8px" ${r&&r.members.length?'':'open'}><summary class="mut" style="cursor:pointer">⬆ Import roster (replaces this alliance's list)</summary>
+  <div class="mut" style="margin:6px 0">In the Sheet, select the table <b>including the header row</b> (Member, Rank, Tower, Power (G), Role, Screenshot, Notes), copy, and paste here. A .tsv/.csv file also works.</div>
+  <textarea id="rPaste" placeholder="Member	Rank	Tower	Power (G)	…" style="min-height:90px"></textarea>
+  <input type="file" accept=".tsv,.csv,.txt,text/plain,text/csv" data-rfile="1" style="margin-top:6px">
+  <div class="mut" id="rPreview" style="margin-top:4px"></div>
+  <div class="btns"><button data-act="importRoster" data-id="${a.id}">Import roster</button>${r&&r.members.length?`<button class="danger" data-act="clearRoster" data-id="${a.id}">Clear roster</button>`:''}</div></details></div>`;
+ return h}
 function selPanel(){
  if(!sel)return'<p class="mut">Tap a structure, cell, shield, pin or route on the map to edit it.</p>';
  const ph=P();
@@ -625,7 +670,7 @@ function selPanel(){
    ${a.logo?`<button data-act="clearLogo" data-id="${a.id}">Remove logo, show letters</button>`:''}
    <label class="row"><input type="checkbox" data-a="${a.id}" data-f="conf" ${p.conf?'checked':''}> Position confirmed (otherwise provisional)</label>
    <label class="row"><input type="checkbox" data-a="${a.id}" data-f="home" ${a.home?'checked':''}> ★ This is our alliance (gold ring + HOME tag)</label>
-   <div class="btns"><button data-act="openForm" data-id="${a.id}">👥 Edit formation</button><button class="danger" data-act="delAlly" data-id="${a.id}">Delete</button></div></div>`}
+   <div class="btns"><button data-act="openForm" data-id="${a.id}">👥 Edit formation</button><button class="danger" data-act="delAlly" data-id="${a.id}">Delete</button></div></div>`+rosterCard(a)}
  if(sel.kind==='pin'){const p=ph.pins.find(q=>q.id===sel.id);if(!p)return'';
   return`<div class="card"><h3><span class="chip" style="background:${PINT[p.type].c};color:#fff">${PINT[p.type].g}</span> ${PINT[p.type].n} pin</h3>
    ${f('Type',`<select data-p="type">${Object.entries(PINT).map(([k,t])=>`<option value="${k}" ${p.type===k?'selected':''}>${t.n}</option>`).join('')}</select>`)}
@@ -656,12 +701,20 @@ function onField(e,final){const t=e.target,ph=P();let mapOnly=true;
  else if(t.dataset.logo&&final&&t.files[0]){const a=ally(t.dataset.logo),fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const cv=document.createElement('canvas');cv.width=cv.height=96;const cx=cv.getContext('2d');const s=Math.max(96/img.width,96/img.height);cx.drawImage(img,(96-img.width*s)/2,(96-img.height*s)/2,img.width*s,img.height*s);a.logo=cv.toDataURL('image/png');commit();renderMap();renderPanel()};img.src=fr.result};fr.readAsDataURL(t.files[0]);return}
  else return;
  renderMap();if(final){commit();if(!mapOnly||t.tagName==='SELECT'||t.type==='checkbox'||t.type==='color')renderPanel()}}
-pb.addEventListener('input',e=>onField(e,false));
-pb.addEventListener('change',e=>onField(e,true));
+pb.addEventListener('input',e=>{const t=e.target;
+ if(t.dataset.rsearch){const q=t.value.trim().toLowerCase();let n=0;pb.querySelectorAll('.rrow').forEach(r=>{const on=!q||r.dataset.n.includes(q);r.classList.toggle('hide',!on);if(on)n++});const c=$('#rCount');if(c)c.textContent=`${n} shown · sorted by power`;return}
+ if(t.id==='rPaste'){const p=parseRoster(t.value);$('#rPreview').textContent=t.value.trim()?(p.error||`Ready: ${p.members.length} players, total ${fmtG(rosterStats(p.members).tot)}`):'';return}
+ onField(e,false)});
+pb.addEventListener('change',e=>{const t=e.target;if(!t.dataset.rfile||!t.files[0])return;const fr=new FileReader();fr.onload=()=>{const ta=$('#rPaste');ta.value=fr.result;ta.dispatchEvent(new Event('input',{bubbles:true}))};fr.readAsText(t.files[0])},true);
+pb.addEventListener('change',e=>{if(e.target.dataset.rfile||e.target.dataset.rsearch||e.target.id==='rPaste')return;onField(e,true)});
 pb.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;e.preventDefault();const act=b.dataset.act,ph=P();
  switch(act){
  case'addAlly':{const c=+b.dataset.c,id=uid('a'),[hx,hy]=HQ[c];S.alliances.push({id,camp:c,server:'#',tag:'NEW'});S.phases.forEach(p=>p.pos[id]={x:hx,y:hy+(c<=2?1.5:-1.5),conf:false});commit();renderMap();renderPanel();break}
- case'delAlly':if(confirm('Delete this alliance from every snapshot?')){{const dead=ally(b.dataset.id);S.phases.forEach(p=>{for(const k in p.cells)if(p.cells[k]===dead.id)p.cells[k]=dead.camp})}S.alliances=S.alliances.filter(a=>a.id!==b.dataset.id);S.phases.forEach(p=>delete p.pos[b.dataset.id]);delete S.formations[b.dataset.id];sel=null;commit();renderMap();renderPanel()}break;
+ case'delAlly':if(confirm('Delete this alliance from every snapshot?')){{const dead=ally(b.dataset.id);S.phases.forEach(p=>{for(const k in p.cells)if(p.cells[k]===dead.id)p.cells[k]=dead.camp})}S.alliances=S.alliances.filter(a=>a.id!==b.dataset.id);S.phases.forEach(p=>delete p.pos[b.dataset.id]);delete S.rosters[b.dataset.id];delete S.formations[b.dataset.id];sel=null;commit();renderMap();renderPanel()}break;
+ case'importRoster':{const a=ally(b.dataset.id),p=parseRoster($('#rPaste').value);if(p.error){$('#rPreview').textContent='⚠ '+p.error;break}
+  const old=rosterOf(a.id);if(old&&old.members.length&&!confirm(`Replace ${a.server} [${a.tag}]'s roster (${old.members.length} players) with ${p.members.length} players?`))break;
+  S.rosters[a.id]={updated:new Date().toISOString(),source:'import',members:p.members};commit();renderPanel();break}
+ case'clearRoster':{const a=ally(b.dataset.id);if(confirm(`Remove the roster for ${a.server} [${a.tag}]?`)){delete S.rosters[a.id];commit();renderPanel()}break}
  case'clearLogo':ally(b.dataset.id).logo='';commit();renderMap();renderPanel();break;
  case'openForm':openFormation(b.dataset.id);break;
  case'delSel':if(sel.kind==='pin')ph.pins=ph.pins.filter(p=>p.id!==sel.id);else if(sel.kind==='arrow')ph.arrows=ph.arrows.filter(p=>p.id!==sel.id);sel=null;commit();renderMap();renderPanel();break;
@@ -729,7 +782,7 @@ function renderFormation(){
   const col=role==='lead'?'#c04ee8':role==='hl'?'#3fd17a':'#1fa3f2';if(role==='lead')leads.push([sl.name||'Rally lead',x,y]);
   s+=`<g data-slot="${k}" transform="translate(${x},${y})" style="cursor:pointer">${fSel===k?'<circle r="17" fill="#fff" opacity=".35"/>':''}
    <path d="M0,10 C-3,4 -10,0 -10,-6 A10,10 0 1 1 10,-6 C10,0 3,4 0,10Z" fill="${col}" stroke="#063a5c" stroke-width="1.5"/><circle cy="-6" r="4" fill="none" stroke="#063a5c" stroke-width="2.2"/>
-   ${F.showNames&&sl.name&&role!=='lead'?`<text y="21" font-size="7.5" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="2" paint-order="stroke">${esc(sl.name.slice(0,10))}</text>`:''}</g>`}));
+   ${F.showNames&&sl.name&&role!=='lead'?`<text y="21" font-size="7" fill="#fff" text-anchor="middle" stroke="#000" stroke-width="2" paint-order="stroke"><title>${esc(sl.name)}</title>${esc([...sl.name.replace(/^[•\s¤†]+|[•\s¤†]+$/g,'')].slice(0,6).join(''))}</text>`:''}</g>`}));
  leads.forEach(([n,x,y])=>{s+=`<g transform="translate(${x},${y-22})" pointer-events="none"><rect x="${-n.length*3.6-6}" y="-10" width="${n.length*7.2+12}" height="14" rx="4" fill="#2a0f3a" stroke="#c04ee8"/><text y="1" font-size="9" font-weight="800" fill="#f3d6ff" text-anchor="middle">👑 ${esc(n)}</text></g>`});
  const fx=F.flag.x*FS,fy=F.flag.y*FS;
  s+=`<g id="fflag" transform="translate(${fx},${fy})" style="cursor:grab"><ellipse rx="16" ry="6" fill="none" stroke="#ff8ef0" stroke-width="2"/><path d="M0,0 L0,-46" stroke="#e070e0" stroke-width="3"/><path d="M0,-46 C10,-52 18,-40 30,-46 L26,-30 C16,-26 8,-36 0,-30 Z" fill="#e45ee8" stroke="#7a1d7d" stroke-width="1.5"/>
@@ -747,6 +800,7 @@ function renderFormation(){
    ${f('Player name',`<input data-fs="name" value="${esc(sl.name||'')}" placeholder="Player">`)}
    ${f('Role',`<select data-fs="role">${[['member','Member (blue)'],['lead','Rally lead (purple + label)'],['hl','Highlighted (green)'],['empty','Empty / gap']].map(([v,n])=>`<option value="${v}" ${(sl.role||'member')===v?'selected':''}>${n}</option>`).join('')}</select>`)}
    <div class="btns"><button data-fa="clearSlot">Clear slot</button></div>`:'<div class="mut">Tap a pin in the formation.</div>'}</div>
+  <div class="card"><h3>Fill from roster</h3>${rosterOf(a.id)&&rosterOf(a.id).members.length?`<div class="mut">Puts the ${rosterOf(a.id).members.length} roster players into the slots, strongest first, left→right, top→bottom. Empty/gap slots are skipped; slot roles are kept.</div><div class="btns"><button data-fa="fillRoster">📋 Fill from roster</button></div>`:`<div class="mut">No roster for this alliance yet — tap its shield on the map and use Import roster.</div>`}</div>
   <div class="card"><h3>Bulk fill names</h3><textarea id="fBulk" placeholder="One player per line — fills slots left→right, top→bottom"></textarea><div class="btns"><button data-fa="bulk">Fill slots</button><button class="danger" data-fa="clearAll">Clear all names</button></div></div>`;
 }
 $('#fside').addEventListener('input',e=>fField(e,false));$('#fside').addEventListener('change',e=>fField(e,true));
@@ -762,6 +816,11 @@ $('#fside').addEventListener('click',e=>{const b=e.target.closest('[data-fa]');i
  if(b.dataset.fa==='clearSlot'&&fSel){delete F.slots[fSel]}
  if(b.dataset.fa==='bulk'){const names=$('#fBulk').value.split('\n').map(x=>x.trim()).filter(Boolean);let i=0;
   for(let r=0;r<ys.length&&i<names.length;r++)for(let c=0;c<xs.length&&i<names.length;c++){const k=r+'-'+c,sl=F.slots[k]||(F.slots[k]={});if(sl.role==='empty')continue;sl.name=names[i++]}}
+ if(b.dataset.fa==='fillRoster'){const r=rosterOf(fAlly);if(!r)return;const names=byPower(r.members).map(m=>m.name);
+  if(Object.values(F.slots).some(s=>s.name)&&!confirm('Replace the names already in this formation with the roster?'))return;
+  Object.values(F.slots).forEach(s=>delete s.name);let i=0;
+  for(let rr=0;rr<ys.length&&i<names.length;rr++)for(let c=0;c<xs.length&&i<names.length;c++){const k=rr+'-'+c,sl=F.slots[k]||(F.slots[k]={});if(sl.role==='empty')continue;sl.name=names[i++]}
+  if(i<names.length)alert(`${names.length-i} players didn't fit — add rows or columns to the formation.`)}
  if(b.dataset.fa==='clearAll'){if(!confirm('Clear every player name in this formation?'))return;Object.values(F.slots).forEach(s=>delete s.name)}
  commit();renderFormation()});
 const fsvg=$('#fsvg');
