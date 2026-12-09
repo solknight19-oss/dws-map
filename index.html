@@ -104,6 +104,7 @@ ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
   </div>
   <div id="fmain"><div id="fcanvas"><svg id="fsvg" xmlns="http://www.w3.org/2000/svg"></svg></div><div id="fside"></div></div>
 </div>
+<div id="stratOv" class="overlay"><div style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)"><b id="stratOvTitle" style="color:var(--gold)"></b><div class="sp"></div><button id="stratOvClose">✕ Close</button></div><iframe id="stratOvFrame" sandbox="allow-scripts" style="flex:1;border:0;background:#0c1018"></iframe></div>
 <div id="ghost"></div>
 <input type="file" id="fileIn" accept=".json,application/json" hidden>
 
@@ -166,12 +167,12 @@ function defaultState(){
  const alliances=[],pos={};let n=0;
  for(const k of [1,2,3,4]){const[hx,hy]=HQ[k];const off=[[-1.75,-1.75],[1.75,-1.75],[-1.75,1.75],[1.75,1.75]];
   roster[k].forEach(([sv,tg],i)=>{const id='a'+(++n);alliances.push({id,camp:k,server:sv,tag:tg});pos[id]={x:hx+off[i][0],y:hy+off[i][1],conf:false}})}
- return{v:1,camps,alliances,cur:0,phases:[{name:'Week 1',cells:{},sinfo:{},pins:[],arrows:[],pos}],formations:{},rosters:{},
+ return{v:1,camps,alliances,cur:0,phases:[{name:'Week 1',cells:{},sinfo:{},pins:[],arrows:[],pos}],formations:{},rosters:{},strategy:{},
   intel:{trade:{status:'TBD',when:'TBD',notes:''},general:''},
   ui:{paintOp:.5,iconScale:1,stage:0,layers:{grid:1,paint:1,crystal:1,pass:1,fort:1,pins:1,cards:1,arrows:1,shields:1,coords:1}}};
 }
 let S, hist=[], fut=[], curFlat;
-function migrate(o){o.phases.forEach(p=>{if(!p.id)p.id=uid('w')});if(!o.rosters||typeof o.rosters!=='object')o.rosters={};return o}
+function migrate(o){o.phases.forEach(p=>{if(!p.id)p.id=uid('w')});if(!o.rosters||typeof o.rosters!=='object')o.rosters={};if(!o.strategy||typeof o.strategy!=='object')o.strategy={};return o}
 function load(){try{const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&o.v===1&&o.phases)return migrate(o)}}catch(e){}return migrate(defaultState())}
 S=load();
 /* ---- flat path model: used for undo/redo and for live sync (field-level merging) ---- */
@@ -181,7 +182,7 @@ function flatten(o,pre,out){out=out||{};if(o==null)return out;for(const[k,v] of 
 function nestFlat(fl,decode){const o={};for(const p in fl){const ks=p.split('/').map(k=>decode?decK(k):k);let c=o;for(let i=0;i<ks.length-1;i++){c=(c[ks[i]]&&typeof c[ks[i]]==='object')?c[ks[i]]:(c[ks[i]]={})}c[ks[ks.length-1]]=fl[p]}return o}
 function decodeTree(o){if(o==null||typeof o!=='object')return o;const r={};for(const[k,v] of Object.entries(o)){if(v==null)continue;r[decK(k)]=decodeTree(v)}return r}
 function toRemote(s){
- const R={camps:{},alliances:{},phases:{},formations:s.formations||{},intel:s.intel||{},rosters:{}};
+ const R={camps:{},alliances:{},phases:{},formations:s.formations||{},intel:s.intel||{},rosters:{},strategy:s.strategy||{}};
  for(const[aid,r] of Object.entries(s.rosters||{})){if(!r||!Array.isArray(r.members))continue;const m={};r.members.forEach(x=>{const{id,...rest}=x;m[id]=rest});R.rosters[aid]={updated:r.updated||null,source:r.source||null,members:m}}
  s.camps.forEach(c=>R.camps[c.id]={name:c.name,color:c.color,rel:c.rel});
  s.alliances.forEach((a,i)=>R.alliances[a.id]={o:i,camp:a.camp,server:a.server,tag:a.tag,leader:a.leader,logo:a.logo,home:a.home?true:null});
@@ -201,8 +202,9 @@ function fromRemote(R){R=R||{};const D=defaultState();const ent=o=>o&&typeof o==
  const formations={};ent(R.formations).forEach(([k,F])=>{const fl=F.flag||{};formations[k]={cols:F.cols||'2,6,2',rows:F.rows||'3,6,2',slots:F.slots||{},flag:{x:fl.x!=null?+fl.x:5,y:fl.y!=null?+fl.y:-1.2},flagLabel:F.flagLabel||'Alliance Assembly Point',showNames:F.showNames?1:0}});
  const rosters={};const num=v=>v==null||v===''||isNaN(+v)?null:+v;
  ent(R.rosters).forEach(([aid,r])=>{rosters[aid]={updated:r.updated||'',source:r.source||'',members:ent(r.members).map(([id,m])=>({id,name:String(m.name||''),rank:String(m.rank||''),tower:num(m.tower),power:num(m.power),role:String(m.role||''),shot:String(m.shot||''),notes:String(m.notes||'')})).sort((a,b)=>a.id<b.id?-1:1)}});
+ const strategy={};ent(R.strategy).forEach(([c,v])=>{strategy[c]={title:String(v.title||''),text:String(v.text||''),sim:String(v.sim||'')}});
  const it=R.intel||{},tr=it.trade||{};
- return{camps,alliances,phases,formations,rosters,intel:{trade:{status:tr.status||'',when:tr.when||'',notes:tr.notes||''},general:it.general||''}};
+ return{camps,alliances,phases,formations,rosters,strategy,intel:{trade:{status:tr.status||'',when:tr.when||'',notes:tr.notes||''},general:it.general||''}};
 }
 function rebuild(R){const ui=S.ui,curId=(S.phases[S.cur]||{}).id;const n=fromRemote(R);S={v:1,...n,ui,cur:Math.max(0,n.phases.findIndex(p=>p.id===curId))}}
 curFlat=flatten(toRemote(S));
@@ -251,9 +253,10 @@ function pushRemote(patch){if(!LIVE.ref)return;const up={};for(const k in patch)
  LIVE.ref.update(up).catch(err=>{LIVE.status='error';LIVE.err=err.message||String(err);updStatus()})}
 function busy(){return !!(drag||fDrag||swDrag)}
 function applyRemote(){if(!LIVE.latest)return;if(busy()){LIVE.pending=true;return}LIVE.pending=false;
- rebuild(LIVE.latest);curFlat=flatten(toRemote(S));try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+ const was=curFlat;rebuild(LIVE.latest);curFlat=flatten(toRemote(S));try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+ {let same=true;for(const k in curFlat)if(was[k]!==curFlat[k]){same=false;break}if(same)for(const k in was)if(!(k in curFlat)){same=false;break}if(same)return}
  fixSel();renderToolbar();renderPalette();renderMap();renderPhase();
- const ae=document.activeElement,typing=ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&(ae.closest('#pbody')||ae.closest('#fside'));
+ const ae=document.activeElement,typing=(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&(ae.closest('#pbody')||ae.closest('#fside')))||!!document.querySelector('#stratFrame');
  if(!typing){renderTabs();renderPanel();if($('#formation').classList.contains('show'))renderFormation()}}
 function afterBusy(){if(LIVE.pending)applyRemote()}
 function updStatus(){const el=$('#saveState');if(!el)return;
@@ -328,6 +331,8 @@ function renderStage(){
  L('Lstage').innerHTML=ZONES.filter(z=>z.stage!==st).map(z=>`<polygon points="${z.pts.map(p=>p[0]*U+','+p[1]*U).join(' ')}" fill="#000" opacity=".5"/>`).join('')
   +ZONES.filter(z=>z.stage===st).map(z=>`<polygon points="${z.pts.map(p=>p[0]*U+','+p[1]*U).join(' ')}" fill="none" stroke="#ffe08a" stroke-width="3" stroke-dasharray="8 5"/>`).join('');
 }
+function strat(c){return (S.strategy||{})[c]||null}
+function hasStrat(c){const x=strat(c);return !!(x&&(x.sim||x.text))}
 function ownerRing(s,r){const o=P().sinfo[s.id];const cp=o&&camp(o.owner);return cp?`<circle r="${r}" fill="${cp.color}" fill-opacity=".35" stroke="${cp.color}" stroke-width="3"/>`:''}
 function objMark(s,dy){const o=P().sinfo[s.id];if(!o||!o.obj)return'';const m={attack:['#e5484d','ATTACK'],defend:['#2f7de1','DEFEND'],hold:['#f09a1a','HOLD']}[o.obj];if(!m)return'';
  return`<g transform="translate(0,${dy})"><rect x="-22" y="-7" width="44" height="13" rx="3" fill="${m[0]}" stroke="#000" stroke-width=".8"/><text y="3" font-size="8" font-weight="900" fill="#fff" text-anchor="middle">${m[1]}</text></g>`}
@@ -357,7 +362,7 @@ function renderStructs(){
     <polygon points="${hex}" fill="#24331f" stroke="${cp.color}" stroke-width="4" filter="url(#sh)"/><polygon points="${hex}" fill="none" stroke="#d6dfcb" stroke-width="1.2" transform="scale(.82)"/>
     <text y="0" font-size="10" font-weight="800" fill="#e8eee0" text-anchor="middle">CAMP</text><text y="11" font-size="7" fill="#c9d4bd" text-anchor="middle">HQ</text>
     <g transform="translate(0,${st.camp<=2?-48:48})"><rect x="-44" y="-9" width="88" height="17" rx="4" fill="#0b1322" stroke="${cp.color}" stroke-width="1.5"/>
-    <text y="3.5" font-size="9.5" font-weight="800" fill="#fff" text-anchor="middle">${esc(cp.name)} · <tspan fill="${rl.c}">${rl.t}</tspan></text></g>${objMark(st,38)}</g>`}
+    <text y="3.5" font-size="9.5" font-weight="800" fill="#fff" text-anchor="middle">${esc(cp.name)} · <tspan fill="${rl.c}">${rl.t}</tspan></text></g>${hasStrat(st.camp)?'<g transform="translate(36,-30)"><circle r="12" fill="#ffd25a" stroke="#000" stroke-width="1.5"/><path d="M-4,-6 L7,0 L-4,6Z" fill="#1a1200"/></g>':''}${objMark(st,38)}</g>`}
   else if(st.kind==='ark'){
    const o=P().sinfo[st.id],cp=o&&camp(o.owner);
    s+=`<g data-kind="st" data-id="ARK" transform="translate(${X},${Y})"><rect x="-40" y="-40" width="80" height="80" fill="${cp?cp.color:'#000'}" fill-opacity="${cp?.3:.12}"/>
@@ -532,7 +537,7 @@ function renderPanel(){const b=$('#pbody');
     <input value="${esc(a.tag)}" data-a="${a.id}" data-f="tag" placeholder="TAG" title="${rosterOf(a.id)?rosterOf(a.id).members.length+' players · '+fmtG(rosterStats(rosterOf(a.id).members).tot):'no roster'}"><span><label class="row mut" title="Position confirmed"><input type="checkbox" data-a="${a.id}" data-f="conf" ${p.conf?'checked':''}>✓</label></span></div>`}).join('')}
    <div class="btns"><button data-act="addAlly" data-c="${c.id}">＋ Alliance</button></div></div>`).join('');
  }
- else if(tab==='sel'){b.innerHTML=selPanel()}
+ else if(tab==='sel'){b.innerHTML=stratCard()+selPanel();const fr=$('#stratFrame');if(fr)fr.srcdoc=strat(SBYID[sel.id].camp).sim}
  else if(tab==='plan'){const ly=S.ui.layers,ph=P();
   const cv=Object.values(ph.cells),own=v=>{const i=cellInfo(v);return i?i.cp.id:null};const counts=S.camps.map(c=>[c,cv.filter(v=>own(v)===c.id).length,cv.filter(v=>v===c.id).length,S.alliances.filter(a=>a.camp==c.id).map(a=>[a,cv.filter(v=>v===a.id).length])]);
   b.innerHTML=`<div class="card"><h3>Week / phase snapshots</h3>${f('Current snapshot name',`<input data-g="phname" value="${esc(ph.name)}">`)}
@@ -604,6 +609,20 @@ function liveCard(){
     }
   }
 }</pre></details></div>`}
+/* ---------- HQ STRATEGY (kept in the live room, not on the public site) ---------- */
+function stratCard(){
+ if(!sel||sel.kind!=='st')return'';const st=SBYID[sel.id];if(!st||st.kind!=='hq')return'';
+ const x=strat(st.camp)||{},cp=camp(st.camp);let h=`<div class="card" style="border-color:#8a6a1c"><h3>▶ ${esc(x.title||cp.name+' HQ strategy')}</h3>`;
+ if(x.sim)h+=`<iframe id="stratFrame" sandbox="allow-scripts" style="width:100%;height:780px;border:1px solid var(--line);border-radius:8px;background:#0c1018"></iframe>`;
+ if(x.sim||x.text)h+=`<div class="btns">${x.sim?'<button data-act="stratFull">⛶ Full screen</button><button data-act="stratDlSim">⬇ Simulator</button>':''}${x.text?'<button data-act="stratDlText">⬇ Strategy write-up</button>':''}</div>`;
+ if(x.text)h+=`<div style="white-space:pre-wrap;font-size:13px;line-height:1.45;margin-top:8px;max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">${esc(x.text)}</div>`;
+ if(!x.sim&&!x.text)h+=`<div class="mut">No strategy posted for this HQ yet.</div>`;
+ h+=`<details style="margin-top:8px"><summary class="mut" style="cursor:pointer">✎ Edit strategy (leaders)</summary>
+  ${f('Title',`<input data-st="title" value="${esc(x.title||'')}" placeholder="e.g. Defending vs Camp 1">`)}
+  ${f('Write-up',`<textarea data-st="text" style="min-height:160px">${esc(x.text||'')}</textarea>`)}
+  ${f('Simulator file (.html)',`<input type="file" accept=".html,text/html" data-stsim="1">`)}
+  ${x.sim?'<div class="btns"><button class="danger" data-act="stratClearSim">Remove simulator</button></div>':''}</details></div>`;
+ return h}
 /* ---------- ROSTERS ---------- */
 const fmtG=v=>v==null?'—':(Math.round(v*100)/100).toFixed(2)+'G';
 function rosterOf(aid){const r=S.rosters&&S.rosters[aid];return r&&Array.isArray(r.members)?r:null}
@@ -697,6 +716,7 @@ function onField(e,final){const t=e.target,ph=P();let mapOnly=true;
  else if(t.dataset.cell){if(t.value)ph.cells[t.dataset.cell]=/^\d+$/.test(t.value)?+t.value:t.value;else delete ph.cells[t.dataset.cell]}
  else if(t.dataset.p){const p=ph.pins.find(q=>q.id===sel.id);p[t.dataset.p]=t.dataset.p==='camp'?(t.value?+t.value:''):t.value;if(t.dataset.p==='type'&&final)mapOnly=false}
  else if(t.dataset.r){const a=ph.arrows.find(q=>q.id===sel.id);a[t.dataset.r]=t.type==='checkbox'?t.checked:t.value}
+ else if(t.dataset.st){const c=SBYID[sel.id].camp;(S.strategy[c]||(S.strategy[c]={}))[t.dataset.st]=t.value}
  else if(t.dataset.t){S.intel.trade[t.dataset.t]=t.value}
  else if(t.dataset.ly){S.ui.layers[t.dataset.ly]=t.checked?1:0}
  else if(t.dataset.g){const g=t.dataset.g;if(g==='phname'){ph.name=t.value;renderPhase()}else if(g==='general')S.intel.general=t.value;else if(g==='stage')S.ui.stage=+t.value;else S.ui[g]=+t.value}
@@ -707,7 +727,8 @@ pb.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.rsearch){const q=t.value.trim().toLowerCase();let n=0;pb.querySelectorAll('.rrow:not(.head)').forEach(r=>{const on=!q||r.dataset.n.includes(q);r.classList.toggle('hide',!on);if(on)n++});const c=$('#rCount');if(c)c.textContent=`${n} shown · sorted by power`;return}
  if(t.id==='rPaste'){const p=parseRoster(t.value);$('#rPreview').textContent=t.value.trim()?(p.error||`Ready: ${p.members.length} players, total ${fmtG(rosterStats(p.members).tot)}`):'';return}
  onField(e,false)});
-pb.addEventListener('change',e=>{const t=e.target;if(!t.dataset.rfile||!t.files[0])return;const fr=new FileReader();fr.onload=()=>{const ta=$('#rPaste');ta.value=fr.result;ta.dispatchEvent(new Event('input',{bubbles:true}))};fr.readAsText(t.files[0])},true);
+pb.addEventListener('change',e=>{const t=e.target;if(t.dataset.stsim&&t.files[0]){const c=SBYID[sel.id].camp,fr=new FileReader();fr.onload=()=>{if(fr.result.length>400000){alert('That file is too large (limit 400 KB).');return}(S.strategy[c]||(S.strategy[c]={})).sim=fr.result;commit();renderMap();renderPanel()};fr.readAsText(t.files[0]);return}
+ if(!t.dataset.rfile||!t.files[0])return;const fr=new FileReader();fr.onload=()=>{const ta=$('#rPaste');ta.value=fr.result;ta.dispatchEvent(new Event('input',{bubbles:true}))};fr.readAsText(t.files[0])},true);
 pb.addEventListener('change',e=>{if(e.target.dataset.rfile||e.target.dataset.rsearch||e.target.id==='rPaste')return;onField(e,true)});
 pb.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;e.preventDefault();const act=b.dataset.act,ph=P();
  switch(act){
@@ -717,6 +738,10 @@ pb.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)ret
   const old=rosterOf(a.id);if(old&&old.members.length&&!confirm(`Replace ${a.server} [${a.tag}]'s roster (${old.members.length} players) with ${p.members.length} players?`))break;
   S.rosters[a.id]={updated:new Date().toISOString(),source:'import',members:p.members};commit();renderPanel();break}
  case'clearRoster':{const a=ally(b.dataset.id);if(confirm(`Remove the roster for ${a.server} [${a.tag}]?`)){delete S.rosters[a.id];commit();renderPanel()}break}
+ case'stratFull':{const c=SBYID[sel.id].camp;$('#stratOvFrame').srcdoc=strat(c).sim;$('#stratOvTitle').textContent=strat(c).title||'Strategy';$('#stratOv').classList.add('show');break}
+ case'stratDlSim':{const c=SBYID[sel.id].camp;dl(URL.createObjectURL(new Blob([strat(c).sim],{type:'text/html'})),'strategy-simulator.html');break}
+ case'stratDlText':{const c=SBYID[sel.id].camp,x=strat(c);dl(URL.createObjectURL(new Blob([(x.title?x.title+'\n\n':'')+x.text],{type:'text/plain'})),'strategy.txt');break}
+ case'stratClearSim':{const c=SBYID[sel.id].camp;if(confirm('Remove the simulator from this HQ for everyone?')){strat(c).sim='';commit();renderMap();renderPanel()}break}
  case'clearLogo':ally(b.dataset.id).logo='';commit();renderMap();renderPanel();break;
  case'openForm':openFormation(b.dataset.id);break;
  case'delSel':if(sel.kind==='pin')ph.pins=ph.pins.filter(p=>p.id!==sel.id);else if(sel.kind==='arrow')ph.arrows=ph.arrows.filter(p=>p.id!==sel.id);sel=null;commit();renderMap();renderPanel();break;
@@ -832,6 +857,8 @@ fsvg.addEventListener('pointerdown',e=>{const flag=e.target.closest('#fflag');if
 fsvg.addEventListener('pointermove',e=>{if(!fDrag)return;const p=fPt(e),F=getForm(fAlly);F.flag={x:Math.round(p.x/FS*4)/4,y:Math.round(p.y/FS*4)/4};const g=$('#fflag');g.setAttribute('transform',`translate(${F.flag.x*FS},${F.flag.y*FS})`)});
 fsvg.addEventListener('pointerup',()=>{if(fDrag){fDrag=false;commit();afterBusy()}});
 
+$('#stratOvClose').onclick=()=>{$('#stratOv').classList.remove('show');$('#stratOvFrame').srcdoc=''};
+svg.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse'||tool!=='select'||drag)return;const h=e.target.closest('[data-kind=st]');if(!h)return;const st=SBYID[h.dataset.id];if(st&&st.kind==='hq'&&hasStrat(st.camp)&&!(sel&&sel.kind==='st'&&sel.id===st.id))select('st',st.id,true)});
 /* ================= BOOT ================= */
 function renderAll(){renderToolbar();renderPalette();renderMap();renderTabs();renderPanel();renderPhase();updUndo();if($('#formation').classList.contains('show'))renderFormation()}
 renderTerrain();applyView();renderAll();saveLocal();
