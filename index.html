@@ -331,8 +331,10 @@ function renderStage(){
  L('Lstage').innerHTML=ZONES.filter(z=>z.stage!==st).map(z=>`<polygon points="${z.pts.map(p=>p[0]*U+','+p[1]*U).join(' ')}" fill="#000" opacity=".5"/>`).join('')
   +ZONES.filter(z=>z.stage===st).map(z=>`<polygon points="${z.pts.map(p=>p[0]*U+','+p[1]*U).join(' ')}" fill="none" stroke="#ffe08a" stroke-width="3" stroke-dasharray="8 5"/>`).join('');
 }
+function skey(id){const st=SBYID[id];return st?(st.kind==='hq'?st.camp:st.id):null}
 function strat(c){return (S.strategy||{})[c]||null}
 function hasStrat(c){const x=strat(c);return !!(x&&(x.sim||x.text))}
+function sbadge(st){return hasStrat(st.id)?'<g transform="translate(17,-17)"><circle r="9" fill="#ffd25a" stroke="#000" stroke-width="1.3"/><path d="M-3,-4.5 L5,0 L-3,4.5Z" fill="#1a1200"/></g>':''}
 function ownInfo(id){const o=P().sinfo[id];return o&&o.owner!==''&&o.owner!=null?cellInfo(o.owner):null}
 function ownerRing(s,r){const i=ownInfo(s.id);if(!i)return'';const c=i.cp.color;return `<circle r="${r}" fill="${c}" fill-opacity=".45" stroke="${c}" stroke-width="3.5"/>`}
 function ownTag(s,dy){const i=ownInfo(s.id),lb=((P().sinfo[s.id]||{}).label||'').trim();if(!i&&!lb)return'';const t=lb||(i.a?'['+i.a.tag+']':i.cp.name);const col=i?i.cp.color:'#c9d3e0';const w=t.length*5.2+8;return `<g transform="translate(0,${dy})" pointer-events="none"><rect x="${-w/2}" y="-6.5" width="${w}" height="12" rx="3" fill="#0b1322" fill-opacity=".9" stroke="${col}" stroke-width="1.2"/><text y="2.8" font-size="8" font-weight="800" fill="#fff" text-anchor="middle">${esc(t)}</text></g>`}
@@ -346,17 +348,17 @@ function renderStructs(){
    s+=`<g data-kind="st" data-id="${st.id}" transform="translate(${X},${Y+2})" filter="url(#sh)">${ownerRing(st,17)}
     <path d="M-15,8 L-12,-2 L-6,-6 L-4,-13 L3,-11 L7,-5 L13,-3 L15,8 Z" fill="#7d8a72" stroke="#3b4433" stroke-width="1.4"/>
     <path d="M-8,4 L-8,-4 L-3,-6 L-3,-10 L2,-10 L2,-6 L7,-4 L7,4 Z" fill="#c9cfbd" stroke="#4b5440" stroke-width="1"/>
-    <rect x="-2" y="-1" width="4" height="5" fill="#4b5440"/>${ownTag(st,-20)}${objMark(st,17)}</g>`}
+    <rect x="-2" y="-1" width="4" height="5" fill="#4b5440"/>${ownTag(st,-20)}${objMark(st,17)}${sbadge(st)}</g>`}
   else if(st.kind==='crystal'&&ly.crystal){
    s+=`<g data-kind="st" data-id="${st.id}" transform="translate(${X},${Y})">${ownerRing(st,13)}
     <g transform="translate(-5,-6)" filter="url(#sh)"><ellipse cx="0" cy="5" rx="9" ry="4" fill="#6b6b5a"/><path d="M-6,4 L-5,-4 L0,-9 L5,-4 L6,4 Z" fill="#d9d2c0" stroke="#5a4a32" stroke-width="1"/><path d="M-3,-3 L0,-8 L3,-3 L0,0 Z" fill="#f06a2a"/></g>
-    <circle cx="4" cy="4" r="6.5" fill="${LVC[st.lv]}" stroke="#fff" stroke-width="1.3"/><text x="4" y="7" font-size="8.5" font-weight="800" fill="#fff" text-anchor="middle">${st.lv}</text>${ownTag(st,17)}${objMark(st,-20)}</g>`}
+    <circle cx="4" cy="4" r="6.5" fill="${LVC[st.lv]}" stroke="#fff" stroke-width="1.3"/><text x="4" y="7" font-size="8.5" font-weight="800" fill="#fff" text-anchor="middle">${st.lv}</text>${ownTag(st,17)}${objMark(st,-20)}${sbadge(st)}</g>`}
   else if(st.kind==='pass'&&ly.pass){
    const oi=ownInfo(st.id),cp=oi&&oi.cp;
    s+=`<g data-kind="st" data-id="${st.id}" transform="translate(${X},${Y})" filter="url(#sh)">
     <rect x="-13" y="-13" width="26" height="26" rx="5" fill="${cp?cp.color:'#3a2a10'}" stroke="${st.lv>=5?'#f1c35a':'#e9eef2'}" stroke-width="2.6"/>
     <line x1="-8" y1="0" x2="-4" y2="0" stroke="${st.lv>=5?'#f1c35a':'#e9eef2'}" stroke-width="2"/><line x1="4" y1="0" x2="8" y2="0" stroke="${st.lv>=5?'#f1c35a':'#e9eef2'}" stroke-width="2"/>
-    <text y="5" font-size="13" font-weight="900" fill="${st.lv>=5?'#ffd77a':'#fff'}" text-anchor="middle" stroke="#000" stroke-width="2" paint-order="stroke">${st.lv}</text>${ownTag(st,-21)}${objMark(st,22)}</g>`}
+    <text y="5" font-size="13" font-weight="900" fill="${st.lv>=5?'#ffd77a':'#fff'}" text-anchor="middle" stroke="#000" stroke-width="2" paint-order="stroke">${st.lv}</text>${ownTag(st,-21)}${objMark(st,22)}${sbadge(st)}</g>`}
   else if(st.kind==='hq'){
    const cp=camp(st.camp),rl=REL[cp.rel]||REL.neutral;
    const hex=[0,1,2,3,4,5].map(i=>{const a=Math.PI/3*i-Math.PI/2;return(Math.cos(a)*30).toFixed(1)+','+(Math.sin(a)*30).toFixed(1)}).join(' ');
@@ -483,7 +485,7 @@ svg.addEventListener('pointerdown',e=>{
  if(tool==='select'){
   if(hit){const k=hit.dataset.kind,id=hit.dataset.id;select(k,id);
    if(k==='ally'||k==='pin'){const o=k==='ally'?P().pos[id]:P().pins.find(p=>p.id===id);drag={type:'obj',k,id,o,dx:o.x-m.x,dy:o.y-m.y,raw0:raw,moved:false};return}}
-  drag={type:'pan',raw0:raw,v0:{...view},cell:!hit,m,stTap:!!(hit&&hit.dataset.kind==='st'),hq:(hit&&hit.dataset.kind==='st'&&SBYID[hit.dataset.id]&&SBYID[hit.dataset.id].kind==='hq')?SBYID[hit.dataset.id].camp:null};return}
+  drag={type:'pan',raw0:raw,v0:{...view},cell:!hit,m,stTap:!!(hit&&hit.dataset.kind==='st'),hq:(hit&&hit.dataset.kind==='st')?skey(hit.dataset.id):null};return}
  if((tool==='own'||tool==='erase')&&hit&&hit.dataset.kind==='st'&&SBYID[hit.dataset.id].kind!=='hq'){const o=P().sinfo[hit.dataset.id]||(P().sinfo[hit.dataset.id]={});if(tool==='own'){o.owner=paintVal;if(!o.status||o.status==='TBD')o.status='Captured'}else{o.owner=''}commit();renderStructs();renderPanel();return}
  if(tool==='own'){drag={type:'pan',raw0:raw,v0:{...view}};return}
  if(tool==='paint'||tool==='erase'){if(setCell(m,tool==='erase'?null:paintVal))renderPaint();drag={type:'paint'};return}
@@ -543,7 +545,7 @@ function renderPanel(){const b=$('#pbody');
     <input value="${esc(a.tag)}" data-a="${a.id}" data-f="tag" placeholder="TAG" title="${rosterOf(a.id)?rosterOf(a.id).members.length+' players · '+fmtG(rosterStats(rosterOf(a.id).members).tot):'no roster'}"><span><label class="row mut" title="Position confirmed"><input type="checkbox" data-a="${a.id}" data-f="conf" ${p.conf?'checked':''}>✓</label></span></div>`}).join('')}
    <div class="btns"><button data-act="addAlly" data-c="${c.id}">＋ Alliance</button></div></div>`).join('');
  }
- else if(tab==='sel'){b.innerHTML=stratCard()+selPanel();const fr=$('#stratFrame');if(fr)fr.srcdoc=strat(SBYID[sel.id].camp).sim}
+ else if(tab==='sel'){b.innerHTML=stratCard()+selPanel();const fr=$('#stratFrame');if(fr)fr.srcdoc=strat(skey(sel.id)).sim}
  else if(tab==='plan'){const ly=S.ui.layers,ph=P();
   const cv=Object.values(ph.cells),own=v=>{const i=cellInfo(v);return i?i.cp.id:null};const counts=S.camps.map(c=>[c,cv.filter(v=>own(v)===c.id).length,cv.filter(v=>v===c.id).length,S.alliances.filter(a=>a.camp==c.id).map(a=>[a,cv.filter(v=>v===a.id).length])]);
   b.innerHTML=`<div class="card"><h3>Week / phase snapshots</h3>${f('Current snapshot name',`<input data-g="phname" value="${esc(ph.name)}">`)}
@@ -618,8 +620,10 @@ function liveCard(){
 }</pre></details></div>`}
 /* ---------- HQ STRATEGY (kept in the live room, not on the public site) ---------- */
 function stratCard(){
- if(!sel||sel.kind!=='st')return'';const st=SBYID[sel.id];if(!st||st.kind!=='hq')return'';
- const x=strat(st.camp)||{},cp=camp(st.camp);let h=`<div class="card" style="border-color:#8a6a1c"><h3>▶ ${esc(x.title||cp.name+' HQ strategy')}</h3>`;
+ if(!sel||sel.kind!=='st')return'';const st=SBYID[sel.id];if(!st)return'';
+ const x=strat(skey(st.id))||{};const has=!!(x.sim||x.text);
+ if(!has&&st.kind!=='hq')return `<details class="card"><summary style="cursor:pointer">＋ Add a strategy / simulator to this ${esc(KINDNAME[st.kind]||'structure')}</summary>${f('Title',`<input data-st="title" value="${esc(x.title||'')}">`)}${f('Write-up',`<textarea data-st="text" style="min-height:120px">${esc(x.text||'')}</textarea>`)}${f('Simulator file (.html)',`<input type="file" accept=".html,text/html" data-stsim="1">`)}</details>`;
+ let h=`<div class="card" style="border-color:#8a6a1c"><h3>▶ ${esc(x.title||(st.kind==='hq'?camp(st.camp).name+' HQ strategy':'Strategy'))}</h3>`;
  if(x.sim)h+=`<iframe id="stratFrame" sandbox="allow-scripts" style="width:100%;height:780px;border:1px solid var(--line);border-radius:8px;background:#0c1018"></iframe>`;
  if(x.sim||x.text)h+=`<div class="btns">${x.sim?'<button data-act="stratFull">⛶ Full screen</button><button data-act="stratDlSim">⬇ Simulator</button>':''}${x.text?'<button data-act="stratDlText">⬇ Strategy write-up</button>':''}</div>`;
  if(x.text)h+=`<div style="white-space:pre-wrap;font-size:13px;line-height:1.45;margin-top:8px;max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">${esc(x.text)}</div>`;
@@ -724,7 +728,7 @@ function onField(e,final){const t=e.target,ph=P();let mapOnly=true;
  else if(t.dataset.cell){if(t.value)ph.cells[t.dataset.cell]=/^\d+$/.test(t.value)?+t.value:t.value;else delete ph.cells[t.dataset.cell]}
  else if(t.dataset.p){const p=ph.pins.find(q=>q.id===sel.id);p[t.dataset.p]=t.dataset.p==='camp'?(t.value?+t.value:''):t.value;if(t.dataset.p==='type'&&final)mapOnly=false}
  else if(t.dataset.r){const a=ph.arrows.find(q=>q.id===sel.id);a[t.dataset.r]=t.type==='checkbox'?t.checked:t.value}
- else if(t.dataset.st){const c=SBYID[sel.id].camp;(S.strategy[c]||(S.strategy[c]={}))[t.dataset.st]=t.value}
+ else if(t.dataset.st){const c=skey(sel.id);(S.strategy[c]||(S.strategy[c]={}))[t.dataset.st]=t.value}
  else if(t.dataset.t){S.intel.trade[t.dataset.t]=t.value}
  else if(t.dataset.ly){S.ui.layers[t.dataset.ly]=t.checked?1:0}
  else if(t.dataset.g){const g=t.dataset.g;if(g==='phname'){ph.name=t.value;renderPhase()}else if(g==='general')S.intel.general=t.value;else if(g==='stage')S.ui.stage=+t.value;else S.ui[g]=+t.value}
@@ -735,7 +739,7 @@ pb.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.rsearch){const q=t.value.trim().toLowerCase();let n=0;pb.querySelectorAll('.rrow:not(.head)').forEach(r=>{const on=!q||r.dataset.n.includes(q);r.classList.toggle('hide',!on);if(on)n++});const c=$('#rCount');if(c)c.textContent=`${n} shown · sorted by power`;return}
  if(t.id==='rPaste'){const p=parseRoster(t.value);$('#rPreview').textContent=t.value.trim()?(p.error||`Ready: ${p.members.length} players, total ${fmtG(rosterStats(p.members).tot)}`):'';return}
  onField(e,false)});
-pb.addEventListener('change',e=>{const t=e.target;if(t.dataset.stsim&&t.files[0]){const c=SBYID[sel.id].camp,fr=new FileReader();fr.onload=()=>{if(fr.result.length>400000){alert('That file is too large (limit 400 KB).');return}(S.strategy[c]||(S.strategy[c]={})).sim=fr.result;commit();renderMap();renderPanel()};fr.readAsText(t.files[0]);return}
+pb.addEventListener('change',e=>{const t=e.target;if(t.dataset.stsim&&t.files[0]){const c=skey(sel.id),fr=new FileReader();fr.onload=()=>{if(fr.result.length>400000){alert('That file is too large (limit 400 KB).');return}(S.strategy[c]||(S.strategy[c]={})).sim=fr.result;commit();renderMap();renderPanel()};fr.readAsText(t.files[0]);return}
  if(!t.dataset.rfile||!t.files[0])return;const fr=new FileReader();fr.onload=()=>{const ta=$('#rPaste');ta.value=fr.result;ta.dispatchEvent(new Event('input',{bubbles:true}))};fr.readAsText(t.files[0])},true);
 pb.addEventListener('change',e=>{if(e.target.dataset.rfile||e.target.dataset.rsearch||e.target.id==='rPaste')return;onField(e,true)});
 pb.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;e.preventDefault();const act=b.dataset.act,ph=P();
@@ -746,10 +750,10 @@ pb.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)ret
   const old=rosterOf(a.id);if(old&&old.members.length&&!confirm(`Replace ${a.server} [${a.tag}]'s roster (${old.members.length} players) with ${p.members.length} players?`))break;
   S.rosters[a.id]={updated:new Date().toISOString(),source:'import',members:p.members};commit();renderPanel();break}
  case'clearRoster':{const a=ally(b.dataset.id);if(confirm(`Remove the roster for ${a.server} [${a.tag}]?`)){delete S.rosters[a.id];commit();renderPanel()}break}
- case'stratFull':openStrat(SBYID[sel.id].camp);break;
- case'stratDlSim':{const c=SBYID[sel.id].camp;dl(URL.createObjectURL(new Blob([strat(c).sim],{type:'text/html'})),'strategy-simulator.html');break}
- case'stratDlText':{const c=SBYID[sel.id].camp,x=strat(c);dl(URL.createObjectURL(new Blob([(x.title?x.title+'\n\n':'')+x.text],{type:'text/plain'})),'strategy.txt');break}
- case'stratClearSim':{const c=SBYID[sel.id].camp;if(confirm('Remove the simulator from this HQ for everyone?')){strat(c).sim='';commit();renderMap();renderPanel()}break}
+ case'stratFull':openStrat(skey(sel.id));break;
+ case'stratDlSim':{const c=skey(sel.id);dl(URL.createObjectURL(new Blob([strat(c).sim],{type:'text/html'})),'strategy-simulator.html');break}
+ case'stratDlText':{const c=skey(sel.id),x=strat(c);dl(URL.createObjectURL(new Blob([(x.title?x.title+'\n\n':'')+x.text],{type:'text/plain'})),'strategy.txt');break}
+ case'stratClearSim':{const c=skey(sel.id);if(confirm('Remove the simulator from this HQ for everyone?')){strat(c).sim='';commit();renderMap();renderPanel()}break}
  case'clearLogo':ally(b.dataset.id).logo='';commit();renderMap();renderPanel();break;
  case'openForm':openFormation(b.dataset.id);break;
  case'delSel':if(sel.kind==='pin')ph.pins=ph.pins.filter(p=>p.id!==sel.id);else if(sel.kind==='arrow')ph.arrows=ph.arrows.filter(p=>p.id!==sel.id);sel=null;commit();renderMap();renderPanel();break;
@@ -870,7 +874,7 @@ function openStrat(c){const x=strat(c);if(!x)return;stratOvCamp=c;$('#stratOvFra
 $('#stratOvClose').onclick=()=>{$('#stratOv').classList.remove('show');$('#stratOvFrame').srcdoc=''};
 $('#stratOvSim').onclick=()=>dl(URL.createObjectURL(new Blob([strat(stratOvCamp).sim],{type:'text/html'})),'strategy-simulator.html');
 $('#stratOvTxt').onclick=()=>{const x=strat(stratOvCamp);dl(URL.createObjectURL(new Blob([(x.title?x.title+'\n\n':'')+x.text],{type:'text/plain'})),'strategy.txt')};
-svg.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse'||tool!=='select'||drag)return;const h=e.target.closest('[data-kind=st]');if(!h)return;const st=SBYID[h.dataset.id];if(st&&st.kind==='hq'&&hasStrat(st.camp)&&!(sel&&sel.kind==='st'&&sel.id===st.id))select('st',st.id,true)});
+svg.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse'||tool!=='select'||drag)return;const h=e.target.closest('[data-kind=st]');if(!h)return;const st=SBYID[h.dataset.id];if(st&&hasStrat(skey(st.id))&&!(sel&&sel.kind==='st'&&sel.id===st.id))select('st',st.id,true)});
 /* ================= BOOT ================= */
 function renderAll(){renderToolbar();renderPalette();renderMap();renderTabs();renderPanel();renderPhase();updUndo();if($('#formation').classList.contains('show'))renderFormation()}
 renderTerrain();applyView();renderAll();saveLocal();
